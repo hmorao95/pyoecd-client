@@ -5,7 +5,7 @@ description = "Python wrapper for the OECD Data Explorer API (SDMX): search data
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Hugo Morão", email = "hfmorao@gmail.com" }]
+authors = [{ name = "Hugo Morão", email = "132693995+hmorao95@users.noreply.github.com" }]
 keywords = ["oecd", "oecd data explorer", "sdmx", "statistics", "national accounts", "leading indicators", "economics", "api"]
 dependencies = [
     "pandas>=2.2",
