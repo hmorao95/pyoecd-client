@@ -1,9 +1,9 @@
 [project]
 name = "oecd-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python wrapper for the OECD Data Explorer API (SDMX): search dataflows, describe their dimensions and codes, and fetch OECD statistics as typed, wide or tidy time series, within the OECD's 60 downloads an hour."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Hugo Morão", email = "132693995+hmorao95@users.noreply.github.com" }]
 keywords = ["oecd", "oecd data explorer", "sdmx", "statistics", "national accounts", "leading indicators", "economics", "api"]
@@ -96,7 +96,7 @@ ignore-overloaded-functions = true
 # ruff
 # --------------------------------------------------------------------------- #
 [tool.ruff]
-target-version = "py310"
+target-version = "py312"
 src = ["src", "tests"]
 line-length = 88
 indent-width = 4
@@ -203,6 +203,7 @@ strict = true
 # --------------------------------------------------------------------------- #
 [tool.mypy]
 files = ["src", "tests"]
+python_version = "3.12"
 pretty = true
 strict = true
 show_error_context = true
