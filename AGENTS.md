@@ -1,0 +1,206 @@
+# Agent guide
+
+Instructions for AI coding agents working in this repository. Human contributors
+may find it useful too.
+
+## What this is
+
+`oecd-api` is a small, typed Python wrapper for the OECD Data Explorer API,
+the OECD's SDMX REST web service (`https://sdmx.oecd.org/public/rest`). The
+import package is `pyoecd`. It mirrors the design of
+[`ecb-api`](https://github.com/hmorao95/ecb-api) (another SDMX wrapper) and
+[`eia-api`](https://github.com/hmorao95/eia-api): one client class (`OECD`),
+typed pandas DataFrames with an opt-in tidy shape and polars output,
+CSV/Excel/Parquet/JSON export, incremental CSV updates and a python-fire CLI.
+There is no response cache.
+
+Layout:
+
+- `src/pyoecd/`: the package (`core.py` is the whole implementation;
+  `__init__.py` re-exports; `__main__.py` enables `python -m`).
+- `tests/`: network-mocked pytest suite, plus one test marked `live`.
+  `tests/fixtures/` holds small OECD answers, trimmed, and two adapted files
+  (see its `NOTICE.md`; the OECD's terms allow redistribution with credit).
+- `docs/`: Sphinx site (the Docs workflow builds it; Pages deploys only once
+  the repo is public).
+- `outputs/`: default destination for CLI extracts (contents gitignored).
+
+Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
+pinned by git tag in `pyproject.toml`: the package logger and CLI log
+handlers; retries, the throttle and the User-Agent; the tidy frame and
+polars conversion; the incremental helpers; the file writer, the Fire
+helpers and the `main()` runner. Fix shared bugs there, release a tag, then
+bump the pin here.
+
+What stays here: the period-label parser, dataflow-reference and key
+handling, the SDMX-ML structure and content-constraint parsers, the SDMX-CSV
+reader (`_columns`, `_typed`), the wide and tidy reshapes and unit label, the
+look-back update, the OECD error handling (bot challenge, 429, 413) and the
+CLI.
+
+## Setup
+
+```bash
+uv sync
+uv run oecd-api --help
+```
+
+No API key is needed, and the test suite needs no network.
+
+## Quality gate (must pass before every commit)
+
+CI runs exactly these; run them locally first:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run codespell src tests README.md CHANGELOG.md
+uv run deptry src
+uv run interrogate -c pyproject.toml src tests         # docstring coverage >= 95%
+uv run mypy                                             # strict
+uv run ty check
+uv run pytest                                           # also checks pyproject == CITATION == README
+uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
+```
+
+`uv run pytest` also enforces test coverage >= 95% (`fail_under` in
+`[tool.coverage.report]`). CI runs the checks on Python 3.10 and the docs
+build on 3.12.
+
+`uv run pytest -m live` runs one smoke test against the real API (two
+requests, a minute apart); CI does not.
+
+Do not weaken the gate to make it pass. Fix the code, or if a rule is genuinely
+wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
+
+`.python-version` pins the local environment to Python 3.12, the oldest version
+that reads `.pth` files as UTF-8. On Windows, 3.10 and 3.11 read them in the
+ANSI code page, so the editable install breaks when the clone's path has
+non-ASCII characters and `import pyoecd` fails. The supported floor is still
+3.10: CI runs the checks there by setting `UV_PYTHON` for the job. Keep that
+variable. To test 3.10 or 3.11 locally, use a separate environment with `src`
+on the path, e.g.
+`UV_PROJECT_ENVIRONMENT=$LOCALAPPDATA/Temp/oecd-api310 PYTHONPATH=src uv run -p 3.10 pytest`.
+
+## The API, as found
+
+Checked live on 5 December 2026 with eleven small, sequential requests.
+
+### Limits and terms
+
+- **60 data downloads per hour**; beyond that requests are "temporarily
+  blocked" (API best-practices page, updated 5 November 2026). The count also
+  covers CSV downloads from the Data Explorer web pages. VPN and anonymised
+  requests are not permitted; automated-looking addresses may get a bot
+  challenge.
+- `RATE_LIMIT = RateLimit(per_hour=60)` with throttle key `sdmx.oecd.org`.
+  The page counts data downloads; the client counts every request (structure
+  queries and retries too), so the spacing is 60 s. Keep every request behind
+  the throttle.
+- A bot challenge is the CDN's (Cloudflare) "Just a moment..." page or a
+  `cf-mitigated: challenge` header. `_is_challenge` detects it and the client
+  raises `BotChallengeError`. Never add code that tries to pass it.
+- `www.oecd.org` pages (the docs) sit behind a Cloudflare challenge for
+  scripts; read them in a browser.
+- Restricted parameters (page updated 12 March 2026): `firstNObservations`
+  and `lastNObservations` give HTTP 413 for twelve large dataflows of the
+  public space (`RESTRICTED_N_OBSERVATIONS`; refused client-side) and for the
+  whole `sti-public` (TiVA) and `dcd-public` (CRS) spaces, which this client
+  does not use. Keep the set in step with the page.
+- The OECD recommends caching locally. This client deliberately does not
+  (owner's rule); `last_updated()` is the way to skip downloads.
+
+### Endpoints
+
+- **Dataflow list:** `dataflow/all` is 9 MB (1,555 dataflows, with
+  descriptions and layout annotations); `dataflow/all?detail=allstubs` is
+  740 kB with id, agency, version and names. The client uses the stubs.
+- **Structure:** `dataflow/{agency}/{id}/latest?references=all` (1.8 MB for
+  the CLI) brings the dataflow, its DSD, concept scheme, code lists (whole,
+  not constrained: CL_AREA has 469 codes, 57 with CLI data) and two content
+  constraints: `CR_A_...` (type Actual: codes with data, time range,
+  `validFrom`, `obs_count`) and `CR_...` (type Allowed). `all` works as the
+  agency (`dataflow/all/{id}/latest`), which is how a bare id is resolved.
+- **One message can hold two versions of a code list** (CL_MEASURE 1.0 and
+  1.1 in the CLI structure): code lists are keyed by agency, id and version.
+- **Dimensions:** `str:Dimension` under `str:DimensionList`, by `position`;
+  `TIME_PERIOD` is the `str:TimeDimension`. `UNIT_MEASURE` is often a
+  dimension, not an attribute.
+- **Availability:** `contentconstraint/{agency}/CR_A_{id}` (8 kB) gives
+  `validFrom` (last update), the `obs_count` annotation, the per-dimension
+  codes with data and the time range. `all` works as the agency here too.
+- **Data:** `data/{agency},{id},{version}/{key}` with an empty version for
+  the latest; `all` or an empty key for everything. Keys need exactly one
+  part per dimension.
+  - `format=csvfilewithlabels` is SDMX-CSV 2.0: `STRUCTURE`, `STRUCTURE_ID`,
+    `STRUCTURE_NAME`, `ACTION` (`I`), then every component (dimensions,
+    `TIME_PERIOD`, `OBS_VALUE`, attributes), each followed by a label column
+    headed by the concept name (empty for the period and value).
+  - `format=csvfile` is SDMX-CSV 1.0: `DATAFLOW`, then the components alone.
+  - Rows are not sorted; the client sorts by key, then date.
+  - Bodies are UTF-8 (`charset=utf-8` in Content-Type); decoded as
+    `utf-8-sig` in case of a BOM.
+  - `startPeriod`/`endPeriod` take `2015`, `2015-Q1`, `2015-01`,
+    `2015-M01`, `2015-01-01` and the like.
+- Answers carry `Cache-Control: public,max-age=7200` and come through
+  Cloudflare (`cf-cache-status` HIT/MISS/BYPASS).
+
+### Errors (plain text bodies)
+
+- **404 `NoRecordsFound`:** nothing matches the key. The client returns an
+  empty frame.
+- **403 `Not enough key values in query, expecting 9 got 3`:** wrong number
+  of key parts. Not a block.
+- **404 `Could not find Dataflow and/or DSD related with this data request`:**
+  unknown dataflow.
+- **413:** a restricted parameter on a large dataflow.
+- **429:** not seen; it would mean the hourly limit was exceeded. Never
+  retried (`RetryPolicy.statuses` is 5xx only).
+
+## Conventions
+
+- **Docstrings**: Google style with typed `Args:` / `Returns:` / `Raises:`;
+  `interrogate` and the ruff `D`/`DOC` rules enforce this.
+- **Typing**: `mypy --strict` and `ty` must pass; annotate everything.
+- **Exceptions**: assign the message to a `msg` variable, then `raise` (ruff
+  `EM`). Service errors are `OECDError` (a `RuntimeError`).
+- **HTTP**: every request goes through the single `OECD._request` choke
+  point. It handles the throttle, retries, decoding, "no records"
+  (`missing_ok`), bot challenges and error messages. Tests mock that method
+  (or put a fake session underneath); never hit the network in the default
+  test run.
+- **XML**: structure messages are parsed with the standard library (`_xml`);
+  the docstring there explains why that is safe.
+- **No caching**: never store API answers on disk; do not add a response
+  cache. The only memos are in-memory, per client: the dataflow list and the
+  structures.
+- **Imports**: this package never imports fire directly; wrapkit's CLI helpers
+  import it lazily.
+
+## Tests
+
+- Feed the fake service in `tests/test_pyoecd.py` (`FakeOecd.request`, which
+  routes paths to fixtures and treats unknown data paths as "no records"; it
+  ignores `startPeriod`, so assert on the parameters sent) by monkeypatching
+  `OECD._request` (the `client` fixture), or pass a `FakeSession`.
+- `tests/conftest.py` records wrapkit's sleeps and clears the shared throttle
+  state, so the 60 s spacing costs nothing in tests.
+- New fixtures: keep them small, credit the OECD and list them in
+  `tests/fixtures/NOTICE.md`, saying whether they were trimmed or adapted.
+- CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
+- Add tests for every new behavior; keep coverage healthy.
+
+## Git and releases
+
+- Work on a branch (`feature/…`, `fix/…`, `chore/…`), open a PR, and squash-merge
+  once CI is green.
+- **Commit as the repo owner.** Do not skip hooks or bypass signing.
+- **Releasing** (SemVer):
+  1. Move the `[Unreleased]` changelog items under a new version.
+  2. Bump the version in `pyproject.toml`, `CITATION.cff`, the README
+     citation and `uv.lock` (`uv lock`).
+  3. Commit, push and wait for CI.
+  4. Run `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
+- Releases are GitHub releases only: the package is not on PyPI (it depends on
+  wrapkit by git tag), so a GitHub release does **not** publish anywhere.
+  `.github/workflows/publish.yml` runs only by hand.

@@ -1,0 +1,789 @@
+<?xml version='1.0' encoding='utf-8'?>
+<message:Structure xmlns:common="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common" xmlns:message="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:structure="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure">
+  <message:Header>
+    <message:ID>IDREF16041</message:ID>
+    <message:Test>false</message:Test>
+    <message:Prepared>2026-12-05T21:21:07.0714004+01:00</message:Prepared>
+    <message:Sender id="Unknown" />
+    <message:Receiver id="Unknown" />
+  </message:Header>
+  <message:Structures>
+    <structure:Dataflows>
+      <structure:Dataflow id="DSD_STES@DF_CLI" agencyID="OECD.SDD.STES" version="4.1" isFinal="true">
+        <common:Name xml:lang="en">Composite leading indicators</common:Name>
+        <common:Name xml:lang="fr">Indicateurs composites avancés</common:Name>
+        <structure:Structure>
+          <Ref id="DSD_STES" version="4.1" agencyID="OECD.SDD.STES" package="datastructure" class="DataStructure" />
+        </structure:Structure>
+      </structure:Dataflow>
+    </structure:Dataflows>
+    <structure:Codelists>
+      <structure:Codelist id="CL_ACTIVITY_ISIC4" agencyID="OECD" version="1.0" isFinal="true">
+        <common:Name xml:lang="en">Codelist for economic activity, ISIC rev.4</common:Name>
+        <common:Name xml:lang="fr">Liste des codes pour les activités economiques, ISIC rev.4</common:Name>
+        <common:Description xml:lang="en">International Standard Industrial Classification, revision 4</common:Description>
+        <common:Description xml:lang="fr">Classification industrielle internationale de toutes les branches d'activité économique, revision 4</common:Description>
+        <structure:Code id="_T">
+          <common:Name xml:lang="en">Total - all activities</common:Name>
+          <common:Name xml:lang="fr">Total - ensemble des activités</common:Name>
+        </structure:Code>
+        <structure:Code id="C">
+          <common:Name xml:lang="en">Manufacturing</common:Name>
+          <common:Name xml:lang="fr">Activités de fabrication</common:Name>
+          <structure:Parent>
+            <Ref id="_T" />
+          </structure:Parent>
+        </structure:Code>
+        <structure:Code id="_Z">
+          <common:Name xml:lang="en">Not applicable</common:Name>
+          <common:Name xml:lang="fr">Non applicable</common:Name>
+        </structure:Code>
+      </structure:Codelist>
+      <structure:Codelist id="CL_ADJUSTMENT" agencyID="OECD" version="1.0" isFinal="true">
+        <common:Name xml:lang="en">Codelist for Adjustment</common:Name>
+        <common:Name xml:lang="fr">Codelist pour concept Ajustement</common:Name>
+        <structure:Code id="AA">
+          <common:Name xml:lang="en">Amplitude adjusted</common:Name>
+          <common:Name xml:lang="fr">Corrigé de l'amplitude</common:Name>
+        </structure:Code>
+        <structure:Code id="N">
+          <common:Name xml:lang="en">Neither seasonally adjusted nor calendar adjusted</common:Name>
+          <common:Name xml:lang="fr">Ni corrigé des variations saisonnières ni corrigé des effets de calendrier</common:Name>
+        </structure:Code>
+        <structure:Code id="NOR">
+          <common:Name xml:lang="en">Normalized</common:Name>
+          <common:Name xml:lang="fr">Normalisé</common:Name>
+        </structure:Code>
+        </structure:Codelist>
+      <structure:Codelist id="CL_AREA" agencyID="OECD" version="1.1" isFinal="true">
+        <common:Name xml:lang="en">Codelist for reference areas and geocoding</common:Name>
+        <common:Name xml:lang="fr">Codelist pour les zones de référence</common:Name>
+        <structure:Code id="FRA">
+          <common:Name xml:lang="ar">فرنسا</common:Name>
+          <common:Name xml:lang="en">France</common:Name>
+          <common:Name xml:lang="fr">France</common:Name>
+          <common:Name xml:lang="he">צרפת</common:Name>
+        </structure:Code>
+        <structure:Code id="DEU">
+          <common:Name xml:lang="ar">ألمانيا</common:Name>
+          <common:Name xml:lang="en">Germany</common:Name>
+          <common:Name xml:lang="fr">Allemagne</common:Name>
+          <common:Name xml:lang="he">גרמניה</common:Name>
+        </structure:Code>
+        <structure:Code id="USA">
+          <common:Name xml:lang="ar">الولايات المتحدة الأميركية</common:Name>
+          <common:Name xml:lang="en">United States</common:Name>
+          <common:Name xml:lang="fr">États-Unis</common:Name>
+          <common:Name xml:lang="he">ארצות הברית</common:Name>
+        </structure:Code>
+        <structure:Code id="G7">
+          <common:Name xml:lang="ar">مجموعة السبع</common:Name>
+          <common:Name xml:lang="en">G7</common:Name>
+          <common:Name xml:lang="fr">G7</common:Name>
+          <common:Name xml:lang="he">G7</common:Name>
+        </structure:Code>
+        <structure:Code id="EA20">
+          <common:Name xml:lang="ar">منطقة اليورو (20 بلدان)</common:Name>
+          <common:Name xml:lang="en">Euro area (20 countries)</common:Name>
+          <common:Name xml:lang="fr">Zone euro (20 pays)</common:Name>
+          <common:Name xml:lang="he">גוש האירו (20 מדינות)</common:Name>
+        </structure:Code>
+        </structure:Codelist>
+      <structure:Codelist id="CL_TRANSFORMATION" agencyID="OECD" version="1.0" isFinal="true">
+        <common:Name xml:lang="en">Codelist for Transformation</common:Name>
+        <common:Name xml:lang="fr">Codelist pour la transformation</common:Name>
+        <structure:Code id="G1">
+          <common:Name xml:lang="en">Growth rate, period on period</common:Name>
+          <common:Name xml:lang="fr">Taux de croissance, période sur période</common:Name>
+        </structure:Code>
+        <structure:Code id="IX">
+          <common:Name xml:lang="en">Index</common:Name>
+          <common:Name xml:lang="fr">Indice</common:Name>
+        </structure:Code>
+        <structure:Code id="_Z">
+          <common:Name xml:lang="en">Not applicable</common:Name>
+          <common:Name xml:lang="fr">N'est pas applicable</common:Name>
+        </structure:Code>
+      </structure:Codelist>
+      <structure:Codelist id="CL_UNIT_MEASURE" agencyID="OECD" version="1.0" isFinal="true">
+        <common:Name xml:lang="en">Codelist for Unit of measure</common:Name>
+        <common:Description xml:lang="en">Unit in which the data values are
+					expressed.</common:Description>
+        <structure:Code id="USD">
+          <common:Name xml:lang="en">US dollar</common:Name>
+          <common:Name xml:lang="fr">Dollars des É-U</common:Name>
+        </structure:Code>
+        <structure:Code id="PC">
+          <common:Name xml:lang="en">Percentage change</common:Name>
+          <common:Name xml:lang="fr">Changement en pourcentage</common:Name>
+        </structure:Code>
+        <structure:Code id="IX">
+          <common:Name xml:lang="en">Index</common:Name>
+          <common:Name xml:lang="fr">Indice</common:Name>
+        </structure:Code>
+        </structure:Codelist>
+      <structure:Codelist id="CL_EDITION" agencyID="OECD.SDD.STES" version="1.0" isFinal="true">
+        <common:Name xml:lang="en">Edition</common:Name>
+        </structure:Codelist>
+      <structure:Codelist id="CL_MEASURE" agencyID="OECD.SDD.STES" version="1.0" isFinal="true">
+        <common:Name xml:lang="en">Measure</common:Name>
+        <structure:Code id="BCICP">
+          <common:Name xml:lang="en">Composite business confidence</common:Name>
+          <common:Name xml:lang="fr">Indicateurs de confiance de l'entreprise</common:Name>
+        </structure:Code>
+        <structure:Code id="CCICP">
+          <common:Name xml:lang="en">Composite consumer confidence</common:Name>
+          <common:Name xml:lang="fr">Indicateurs de confiance des ménages</common:Name>
+        </structure:Code>
+        <structure:Code id="LI">
+          <common:Name xml:lang="en">Composite leading indicator (CLI)</common:Name>
+          <common:Name xml:lang="fr">Indicateur composite avancé (ICA)</common:Name>
+        </structure:Code>
+        </structure:Codelist>
+      <structure:Codelist id="CL_MEASURE" agencyID="OECD.SDD.STES" version="1.1" isFinal="true">
+        <common:Name xml:lang="en">Measure</common:Name>
+        <structure:Code id="BCICP">
+          <common:Name xml:lang="en">Composite business confidence</common:Name>
+          <common:Name xml:lang="fr">Indicateurs de confiance de l'entreprise</common:Name>
+        </structure:Code>
+        <structure:Code id="CCICP">
+          <common:Name xml:lang="en">Composite consumer confidence</common:Name>
+          <common:Name xml:lang="fr">Indicateurs de confiance des ménages</common:Name>
+        </structure:Code>
+        <structure:Code id="LI">
+          <common:Name xml:lang="en">Composite leading indicator (CLI)</common:Name>
+          <common:Name xml:lang="fr">Indicateur composite avancé (ICA)</common:Name>
+        </structure:Code>
+        </structure:Codelist>
+      <structure:Codelist id="CL_METHODOLOGY" agencyID="OECD.SDD.STES" version="1.0" isFinal="true">
+        <common:Name xml:lang="en">Calculation methodology</common:Name>
+        <structure:Code id="H">
+          <common:Name xml:lang="en">OECD harmonised</common:Name>
+          <common:Name xml:lang="fr">Harmonisé par l'OCDE</common:Name>
+        </structure:Code>
+        <structure:Code id="N">
+          <common:Name xml:lang="en">National</common:Name>
+          <common:Name xml:lang="fr">Nationale</common:Name>
+        </structure:Code>
+        <structure:Code id="_Z">
+          <common:Name xml:lang="en">Not applicable</common:Name>
+          <common:Name xml:lang="fr">Non applicable</common:Name>
+        </structure:Code>
+      </structure:Codelist>
+      <structure:Codelist id="CL_TIME_HORIZ" agencyID="OECD.SDD.STES" version="1.0" isFinal="true">
+        <common:Name xml:lang="en">Time horizon</common:Name>
+        <structure:Code id="FT">
+          <common:Name xml:lang="en">Future tendency</common:Name>
+          <common:Name xml:lang="fr">Tendance future</common:Name>
+        </structure:Code>
+        <structure:Code id="T">
+          <common:Name xml:lang="en">Tendency</common:Name>
+          <common:Name xml:lang="fr">Tendance</common:Name>
+        </structure:Code>
+        <structure:Code id="C">
+          <common:Name xml:lang="en">Current</common:Name>
+          <common:Name xml:lang="fr">Actuel</common:Name>
+        </structure:Code>
+        <structure:Code id="_Z">
+          <common:Name xml:lang="en">Not applicable</common:Name>
+          <common:Name xml:lang="fr">Non applicable</common:Name>
+        </structure:Code>
+      </structure:Codelist>
+      <structure:Codelist id="CL_DECIMALS" agencyID="SDMX" version="1.0" isFinal="true">
+        <common:Name xml:lang="en">Decimals</common:Name>
+        <common:Description xml:lang="en">This code list provides a list of values showing the number of decimal digits used in the data. This code list was released in 2009. More information about this code list and SDMX code lists in general (e.g. list of generic codes for expressing general concepts like "Total", "Unknown", etc.; syntaxes for the creation of further codes; general guidelines for the creation of SDMX code lists) can be found at this address: https://sdmx.org/?page_id=4345.</common:Description>
+        <structure:Code id="0">
+          <common:Name xml:lang="en">Zero</common:Name>
+        </structure:Code>
+        <structure:Code id="1">
+          <common:Name xml:lang="en">One</common:Name>
+        </structure:Code>
+        <structure:Code id="2">
+          <common:Name xml:lang="en">Two</common:Name>
+        </structure:Code>
+        </structure:Codelist>
+      <structure:Codelist id="CL_FREQ" agencyID="SDMX" version="2.1" isFinal="true">
+        <common:Name xml:lang="en">Code list for concept "Frequency"</common:Name>
+        <common:Name xml:lang="fr">Codelist pour le concept "Fréquence"</common:Name>
+        <common:Description xml:lang="en">This code list provides a set of values indicating
+					the "frequency" of the data (e.g. weekly, monthly, quarterly). The concept
+					"frequency" may refer to various stages in the production process, e.g. data
+					collection or data dissemination. For example, a time series could be
+					disseminated at annual frequency but the underlying data are compiled monthly.
+					The code list is applicable for all different uses of
+					"frequency".</common:Description>
+        <common:Description xml:lang="fr">Cette liste de codes fournit un ensemble de valeurs
+					indiquant la "fréquence" des données (par exemple, hebdomadaire, mensuelle,
+					trimestrielle). Le concept de "fréquence" peut faire référence à différentes
+					étapes du processus de production, par ex. collecte ou diffusion de données. Par
+					exemple, une série chronologique pourrait être diffusée à une fréquence
+					annuelle, mais les données sous-jacentes sont compilées mensuellement. La liste
+					de codes est applicable pour toutes les différentes utilisations de
+					"fréquence".</common:Description>
+        <structure:Code id="A">
+          <common:Name xml:lang="en">Annual</common:Name>
+          <common:Name xml:lang="fr">Annuelle</common:Name>
+          <common:Description xml:lang="en">To be used for data collected or disseminated
+						every year</common:Description>
+        </structure:Code>
+        <structure:Code id="Q">
+          <common:Name xml:lang="en">Quarterly</common:Name>
+          <common:Name xml:lang="fr">Trimestrielle</common:Name>
+          <common:Description xml:lang="en">To be used for data collected or disseminated
+						every quarter</common:Description>
+        </structure:Code>
+        <structure:Code id="M">
+          <common:Name xml:lang="en">Monthly</common:Name>
+          <common:Name xml:lang="fr">Mensuelle</common:Name>
+          <common:Description xml:lang="en">To be used for data collected or disseminated
+						every month</common:Description>
+        </structure:Code>
+        </structure:Codelist>
+      <structure:Codelist id="CL_OBS_STATUS" agencyID="SDMX" version="2.2" isFinal="true">
+        <common:Name xml:lang="en">Code list for Observation Status</common:Name>
+        <common:Name xml:lang="fr">Code list pour le statut d'observation</common:Name>
+        <common:Description xml:lang="en">Information on the quality of a value or an unusual or missing value.</common:Description>
+        <structure:Code id="A">
+          <common:Name xml:lang="en">Normal value</common:Name>
+          <common:Name xml:lang="fr">Valeur normale</common:Name>
+          <common:Description xml:lang="en">To be used as default value if no value is provided or when no special coded qualification is assumed. Usually, it can be assumed that the source agency assigns sufficient confidence to the provided observation and/or the value is not expected to be
+						drama</common:Description>
+        </structure:Code>
+        <structure:Code id="E">
+          <common:Name xml:lang="en">Estimated value</common:Name>
+          <common:Name xml:lang="fr">Valeur estimée</common:Name>
+          <common:Description xml:lang="en">Observation obtained through an estimation methodology (e.g. to produce back-casts) or based on the use of a limited amount of data or ad hoc sampling and through additional calculations (e.g. to produce a value at an early stage of the production
+						stage while not all data are available). It may also be used in case of experimental data (e.g. in the context of a pilot ahead of a full scale production process) or in case of data of (anticipated/assessed) low quality. If needed, additional information can be provided
+						through free text using the COMMENT_OBS attribute at the observation level or at a higher level. This code is to be used when the estimation is done by a sender agency. When the imputation is carried out by a receiver agency in order to replace or fill gaps in reported data
+						series, the flag to use is I "Value imputed by a receiving agency".</common:Description>
+        </structure:Code>
+        <structure:Code id="P">
+          <common:Name xml:lang="en">Provisional value</common:Name>
+          <common:Name xml:lang="fr">Valeur provisoire</common:Name>
+          <common:Description xml:lang="en">An observation is characterised as "provisional" when the source agency - while it bases its calculations on its standard production methodology - considers that the data, almost certainly, are expected to be revised.</common:Description>
+        </structure:Code>
+        </structure:Codelist>
+      <structure:Codelist id="CL_UNIT_MULT" agencyID="SDMX" version="1.1" isFinal="true">
+        <common:Name xml:lang="en">Code list for the Unit Multiplier</common:Name>
+        <common:Description xml:lang="en">This code list provides code values for indicating the magnitude in the units of measurement. More information about this code list and SDMX code lists in general (e.g. list of generic codes for expressing general concepts like "Total", "Unknown", etc.;
+					syntaxes for the creation of further codes; general guidelines for the creation of SDMX code lists) can be found at this address: https://sdmx.org/?page_id=4345.</common:Description>
+        <structure:Code id="0">
+          <common:Name xml:lang="en">Units</common:Name>
+          <common:Description xml:lang="en">In scientific notation, expressed as ten raised to the power of zero (100)</common:Description>
+        </structure:Code>
+        <structure:Code id="3">
+          <common:Name xml:lang="en">Thousands</common:Name>
+          <common:Description xml:lang="en">In scientific notation, expressed as ten raised to the power of three (103)</common:Description>
+        </structure:Code>
+        <structure:Code id="6">
+          <common:Name xml:lang="en">Millions</common:Name>
+          <common:Description xml:lang="en">In scientific notation, expressed as ten raised to the power of six (106)</common:Description>
+        </structure:Code>
+        </structure:Codelist>
+    </structure:Codelists>
+    <structure:Concepts>
+      <structure:ConceptScheme id="CS_STES" agencyID="OECD.SDD.STES" version="4.0" isFinal="true">
+        <common:Name xml:lang="en">STES concept scheme</common:Name>
+        <structure:Concept id="REF_AREA">
+          <common:Name xml:lang="en">Reference area</common:Name>
+          <common:Name xml:lang="fr">Zone de référence</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_AREA" version="1.1" agencyID="OECD" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="FREQ">
+          <common:Name xml:lang="en">Frequency of observation</common:Name>
+          <common:Name xml:lang="fr">Fréquence d'observation</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_FREQ" version="2.1" agencyID="SDMX" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="TIME_PERIOD">
+          <common:Name xml:lang="en">Time period</common:Name>
+          <common:Name xml:lang="fr">Période temporelle</common:Name>
+          <structure:CoreRepresentation>
+            <structure:TextFormat textType="ObservationalTimePeriod" />
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="MEASURE">
+          <common:Name xml:lang="en">Measure</common:Name>
+          <common:Name xml:lang="fr">Mesure</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_MEASURE" version="1.0" agencyID="OECD.SDD.STES" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="OBS_VALUE">
+          <common:Name xml:lang="en">Observation value</common:Name>
+          <common:Name xml:lang="fr">Valeur d'observation</common:Name>
+        </structure:Concept>
+        <structure:Concept id="OBS_STATUS">
+          <common:Name xml:lang="en">Observation status</common:Name>
+          <common:Name xml:lang="fr">Statut d'observation</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_OBS_STATUS" version="2.2" agencyID="SDMX" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="UNIT_MULT">
+          <common:Name xml:lang="en">Unit multiplier</common:Name>
+          <common:Name xml:lang="fr">Multiplicateur d'unité</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_UNIT_MULT" version="1.1" agencyID="SDMX" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="UNIT_MEASURE">
+          <common:Name xml:lang="en">Unit of measure</common:Name>
+          <common:Name xml:lang="fr">Unité de mesure</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_UNIT_MEASURE" version="1.0" agencyID="OECD" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="DECIMALS">
+          <common:Name xml:lang="en">Decimals</common:Name>
+          <common:Name xml:lang="fr">Décimales</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_DECIMALS" version="1.0" agencyID="SDMX" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="ACTIVITY">
+          <common:Name xml:lang="en">Economic activity</common:Name>
+          <common:Name xml:lang="fr">Activité économique</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_ACTIVITY_ISIC4" version="1.0" agencyID="OECD" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="ADJUSTMENT">
+          <common:Name xml:lang="en">Adjustment</common:Name>
+          <common:Name xml:lang="fr">Ajustement</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_ADJUSTMENT" version="1.0" agencyID="OECD" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="TRANSFORMATION">
+          <common:Name xml:lang="en">Transformation</common:Name>
+          <common:Name xml:lang="fr">Transformation</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_TRANSFORMATION" version="1.0" agencyID="OECD" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="TIME_HORIZ">
+          <common:Name xml:lang="en">Time horizon</common:Name>
+          <common:Name xml:lang="fr">Temps</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_TIME_HORIZ" version="1.0" agencyID="OECD.SDD.STES" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="METHODOLOGY">
+          <common:Name xml:lang="en">Calculation methodology</common:Name>
+          <common:Name xml:lang="fr">Méthodologie</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_METHODOLOGY" version="1.0" agencyID="OECD.SDD.STES" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="EDITION">
+          <common:Name xml:lang="en">Edition</common:Name>
+          <common:Name xml:lang="fr">Édition</common:Name>
+          <structure:CoreRepresentation>
+            <structure:Enumeration>
+              <Ref id="CL_EDITION" version="1.0" agencyID="OECD.SDD.STES" package="codelist" class="Codelist" />
+            </structure:Enumeration>
+          </structure:CoreRepresentation>
+        </structure:Concept>
+        <structure:Concept id="BASE_PER">
+          <common:Name xml:lang="en">Base period</common:Name>
+          <common:Name xml:lang="fr">Période de base</common:Name>
+          <structure:CoreRepresentation>
+            <structure:TextFormat textType="ObservationalTimePeriod" />
+          </structure:CoreRepresentation>
+        </structure:Concept>
+      </structure:ConceptScheme>
+    </structure:Concepts>
+    <structure:DataStructures>
+      <structure:DataStructure id="DSD_STES" agencyID="OECD.SDD.STES" version="4.1" isFinal="true">
+        <common:Annotations>
+          <common:Annotation>
+            <common:AnnotationTitle>urn:sdmx:org.sdmx.infomodel.metadatastructure.MetadataStructure=OECD:MSD_REF_METADATA(1.0)</common:AnnotationTitle>
+            <common:AnnotationType>METADATA</common:AnnotationType>
+          </common:Annotation>
+        </common:Annotations>
+        <common:Name xml:lang="en">Short-term economic statistics</common:Name>
+        <common:Name xml:lang="fr">Statistiques économiques à court-terme</common:Name>
+        <structure:DataStructureComponents>
+          <structure:DimensionList id="DimensionDescriptor">
+            <structure:Dimension id="REF_AREA" position="1">
+              <structure:ConceptIdentity>
+                <Ref id="REF_AREA" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_AREA" version="1.1" agencyID="OECD" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+            </structure:Dimension>
+            <structure:Dimension id="FREQ" position="2">
+              <structure:ConceptIdentity>
+                <Ref id="FREQ" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_FREQ" version="2.1" agencyID="SDMX" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+            </structure:Dimension>
+            <structure:Dimension id="MEASURE" position="3">
+              <structure:ConceptIdentity>
+                <Ref id="MEASURE" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_MEASURE" version="1.1" agencyID="OECD.SDD.STES" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+            </structure:Dimension>
+            <structure:Dimension id="UNIT_MEASURE" position="4">
+              <structure:ConceptIdentity>
+                <Ref id="UNIT_MEASURE" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_UNIT_MEASURE" version="1.0" agencyID="OECD" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+            </structure:Dimension>
+            <structure:Dimension id="ACTIVITY" position="5">
+              <structure:ConceptIdentity>
+                <Ref id="ACTIVITY" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_ACTIVITY_ISIC4" version="1.0" agencyID="OECD" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+            </structure:Dimension>
+            <structure:Dimension id="ADJUSTMENT" position="6">
+              <structure:ConceptIdentity>
+                <Ref id="ADJUSTMENT" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_ADJUSTMENT" version="1.0" agencyID="OECD" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+            </structure:Dimension>
+            <structure:Dimension id="TRANSFORMATION" position="7">
+              <structure:ConceptIdentity>
+                <Ref id="TRANSFORMATION" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_TRANSFORMATION" version="1.0" agencyID="OECD" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+            </structure:Dimension>
+            <structure:Dimension id="TIME_HORIZ" position="8">
+              <structure:ConceptIdentity>
+                <Ref id="TIME_HORIZ" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_TIME_HORIZ" version="1.0" agencyID="OECD.SDD.STES" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+            </structure:Dimension>
+            <structure:Dimension id="METHODOLOGY" position="9">
+              <structure:ConceptIdentity>
+                <Ref id="METHODOLOGY" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_METHODOLOGY" version="1.0" agencyID="OECD.SDD.STES" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+            </structure:Dimension>
+            <structure:TimeDimension id="TIME_PERIOD" position="10">
+              <structure:ConceptIdentity>
+                <Ref id="TIME_PERIOD" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:TextFormat textType="ObservationalTimePeriod" />
+              </structure:LocalRepresentation>
+            </structure:TimeDimension>
+          </structure:DimensionList>
+          <structure:AttributeList id="AttributeDescriptor">
+            <structure:Attribute id="OBS_STATUS" assignmentStatus="Conditional">
+              <structure:ConceptIdentity>
+                <Ref id="OBS_STATUS" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_OBS_STATUS" version="2.2" agencyID="SDMX" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+              <structure:AttributeRelationship>
+                <structure:PrimaryMeasure>
+                  <Ref id="OBS_VALUE" />
+                </structure:PrimaryMeasure>
+              </structure:AttributeRelationship>
+            </structure:Attribute>
+            <structure:Attribute id="UNIT_MULT" assignmentStatus="Mandatory">
+              <structure:ConceptIdentity>
+                <Ref id="UNIT_MULT" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_UNIT_MULT" version="1.1" agencyID="SDMX" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+              <structure:AttributeRelationship>
+                <structure:Dimension>
+                  <Ref id="REF_AREA" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="FREQ" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="MEASURE" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="ACTIVITY" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="ADJUSTMENT" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="TRANSFORMATION" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="TIME_HORIZ" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="METHODOLOGY" />
+                </structure:Dimension>
+              </structure:AttributeRelationship>
+            </structure:Attribute>
+            <structure:Attribute id="DECIMALS" assignmentStatus="Conditional">
+              <structure:ConceptIdentity>
+                <Ref id="DECIMALS" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:Enumeration>
+                  <Ref id="CL_DECIMALS" version="1.0" agencyID="SDMX" package="codelist" class="Codelist" />
+                </structure:Enumeration>
+              </structure:LocalRepresentation>
+              <structure:AttributeRelationship>
+                <structure:Dimension>
+                  <Ref id="METHODOLOGY" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="TIME_HORIZ" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="TRANSFORMATION" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="ADJUSTMENT" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="ACTIVITY" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="MEASURE" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="FREQ" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="REF_AREA" />
+                </structure:Dimension>
+              </structure:AttributeRelationship>
+            </structure:Attribute>
+            <structure:Attribute id="BASE_PER" assignmentStatus="Conditional">
+              <structure:ConceptIdentity>
+                <Ref id="BASE_PER" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:TextFormat textType="ObservationalTimePeriod" />
+              </structure:LocalRepresentation>
+              <structure:AttributeRelationship>
+                <structure:Dimension>
+                  <Ref id="MEASURE" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="ADJUSTMENT" />
+                </structure:Dimension>
+                <structure:Dimension>
+                  <Ref id="TRANSFORMATION" />
+                </structure:Dimension>
+              </structure:AttributeRelationship>
+            </structure:Attribute>
+          </structure:AttributeList>
+          <structure:MeasureList id="MeasureDescriptor">
+            <structure:PrimaryMeasure id="OBS_VALUE">
+              <structure:ConceptIdentity>
+                <Ref id="OBS_VALUE" maintainableParentID="CS_STES" maintainableParentVersion="4.0" agencyID="OECD.SDD.STES" package="conceptscheme" class="Concept" />
+              </structure:ConceptIdentity>
+              <structure:LocalRepresentation>
+                <structure:TextFormat textType="Double" />
+              </structure:LocalRepresentation>
+            </structure:PrimaryMeasure>
+          </structure:MeasureList>
+        </structure:DataStructureComponents>
+      </structure:DataStructure>
+    </structure:DataStructures>
+    <structure:Constraints>
+      <structure:ContentConstraint id="CR_A_DSD_STES@DF_CLI" agencyID="OECD.SDD.STES" version="4.1" validFrom="2026-11-09T11:29:45Z" isExternalReference="false" isFinal="false" type="Actual">
+        <common:Annotations>
+          <common:Annotation>
+            <common:AnnotationTitle>A</common:AnnotationTitle>
+            <common:AnnotationType>ReleaseVersion</common:AnnotationType>
+          </common:Annotation>
+          <common:Annotation id="obs_count">
+            <common:AnnotationTitle>240988</common:AnnotationTitle>
+            <common:AnnotationType>sdmx_metrics</common:AnnotationType>
+          </common:Annotation>
+        </common:Annotations>
+        <common:Name xml:lang="en">Availability (A) for DSD_STES@DF_CLI</common:Name>
+        <structure:ConstraintAttachment>
+          <structure:Dataflow>
+            <Ref id="DSD_STES@DF_CLI" version="4.1" agencyID="OECD.SDD.STES" package="datastructure" class="Dataflow" />
+          </structure:Dataflow>
+        </structure:ConstraintAttachment>
+        <structure:CubeRegion include="true">
+          <common:KeyValue id="REF_AREA">
+            <common:Value>USA</common:Value>
+            <common:Value>DEU</common:Value>
+            <common:Value>G7</common:Value>
+            <common:Value>FRA</common:Value>
+            </common:KeyValue>
+          <common:KeyValue id="FREQ">
+            <common:Value>Q</common:Value>
+            <common:Value>M</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="MEASURE">
+            <common:Value>LI</common:Value>
+            <common:Value>CCICP</common:Value>
+            <common:Value>BCICP</common:Value>
+            </common:KeyValue>
+          <common:KeyValue id="UNIT_MEASURE">
+            <common:Value>IX</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="ACTIVITY">
+            <common:Value>_Z</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="ADJUSTMENT">
+            <common:Value>TR</common:Value>
+            <common:Value>AA</common:Value>
+            <common:Value>Y</common:Value>
+            <common:Value>T</common:Value>
+            <common:Value>NOR</common:Value>
+            <common:Value>RT</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="TRANSFORMATION">
+            <common:Value>IX</common:Value>
+            <common:Value>GY</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="TIME_HORIZ">
+            <common:Value>_Z</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="METHODOLOGY">
+            <common:Value>H</common:Value>
+            <common:Value>N</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="TIME_PERIOD">
+            <common:TimeRange>
+              <common:StartPeriod isInclusive="true">1947-01-01T00:00:00</common:StartPeriod>
+              <common:EndPeriod isInclusive="true">2026-11-30T00:00:00</common:EndPeriod>
+            </common:TimeRange>
+          </common:KeyValue>
+        </structure:CubeRegion>
+      </structure:ContentConstraint>
+      <structure:ContentConstraint id="CR_DSD_STES@DF_CLI" agencyID="OECD.SDD.STES" version="4.1" isFinal="true" type="Allowed">
+        <common:Name xml:lang="en">OECD.SDD.STES:CR_DSD_STES@DF_CLI(4.1)</common:Name>
+        <structure:ConstraintAttachment>
+          <structure:Dataflow>
+            <Ref id="DSD_STES@DF_CLI" version="4.1" agencyID="OECD.SDD.STES" package="datastructure" class="Dataflow" />
+          </structure:Dataflow>
+        </structure:ConstraintAttachment>
+        <structure:CubeRegion include="true">
+          <common:KeyValue id="FREQ">
+            <common:Value>M</common:Value>
+            <common:Value>Q</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="MEASURE">
+            <common:Value>BCICP</common:Value>
+            <common:Value>CCICP</common:Value>
+            <common:Value>LI</common:Value>
+            </common:KeyValue>
+          <common:KeyValue id="UNIT_MEASURE">
+            <common:Value>IX</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="ACTIVITY">
+            <common:Value>_T</common:Value>
+            <common:Value>_Z</common:Value>
+            <common:Value>C</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="ADJUSTMENT">
+            <common:Value>AA</common:Value>
+            <common:Value>N</common:Value>
+            <common:Value>NOR</common:Value>
+            <common:Value>RT</common:Value>
+            <common:Value>T</common:Value>
+            <common:Value>TR</common:Value>
+            <common:Value>Y</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="TRANSFORMATION">
+            <common:Value>_Z</common:Value>
+            <common:Value>G1</common:Value>
+            <common:Value>GY</common:Value>
+            <common:Value>IX</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="TIME_HORIZ">
+            <common:Value>_Z</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="METHODOLOGY">
+            <common:Value>H</common:Value>
+            <common:Value>N</common:Value>
+          </common:KeyValue>
+          <common:Attribute id="UNIT_MULT">
+            <common:Value>0</common:Value>
+          </common:Attribute>
+          <common:Attribute id="DECIMALS">
+            <common:Value>2</common:Value>
+          </common:Attribute>
+        </structure:CubeRegion>
+      </structure:ContentConstraint>
+    </structure:Constraints>
+  </message:Structures>
+</message:Structure>
