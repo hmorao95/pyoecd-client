@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com),
+and this project adheres to [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-05
+
+### Added
+
+- `OECD` client for the OECD Data Explorer API
+  (`sdmx.oecd.org/public/rest`, no key): `dataflows` (with search),
+  `dimensions` and `codes` (by default only the codes with data in the
+  dataflow), `build_key` (codes checked against the code lists), `data`,
+  `availability` and `last_updated` (from the dataflow's content constraint),
+  the `to_csv`/`to_excel`/`to_parquet`/`to_json` writers, `new_observations`
+  and `update_csv`.
+- Dataflows named as `AGENCY,ID`, `AGENCY,ID,VERSION` or a bare id (its
+  agency looked up with one structure request); keys as strings or mappings
+  of dimension values (`build_key`, `KeySpec`).
+- The typed long frame (key, each dimension's code and label, `time_period`,
+  `date` at the period start, `obs_value`, each attribute's code and label),
+  `labels=False` for codes only, a wide frame and the tidy shape (`date`, the
+  key's dimensions, `value`, and `unit` with `UNIT_MULT` folded in); polars
+  output (`as_polars=True`, `polars` extra).
+- `RATE_LIMIT`: the OECD's 60 downloads an hour, counted over every request
+  (one a minute), shared by every client in the process; a faster
+  `requests_per_second` raises `RateLimitError`. 5xx answers are retried; a
+  429 is not.
+- `RESTRICTED_N_OBSERVATIONS`: `first_n`/`last_n` are refused for the
+  dataflows where the OECD blocks them.
+- `BotChallengeError` for a bot challenge, which the client never tries to
+  pass; `OECDError` for other error answers. "No records" answers are empty
+  frames.
+- Incremental CSV updates (long or tidy) that re-fetch a look-back window
+  (`lookback_days`, 730 by default) and upsert.
+- python-fire CLI (`oecd-api`) with `dataflows`, `dimensions`, `codes`,
+  `build-key`, `availability`, `last-updated`, `data` and `update-csv`.
+- No response cache: nothing is stored on disk unless exported.
+- Shared plumbing from [wrapkit](https://github.com/hmorao95/wrapkit) v0.3.1.
+- Network-mocked test suite on trimmed OECD answers, one opt-in live test,
+  Sphinx docs.
+
+[Unreleased]: https://github.com/hmorao95/oecd-api/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hmorao95/oecd-api/releases/tag/v0.1.0

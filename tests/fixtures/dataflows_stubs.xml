@@ -1,0 +1,38 @@
+<?xml version='1.0' encoding='utf-8'?>
+<message:Structure xmlns:common="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common" xmlns:message="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:structure="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure">
+  <message:Header>
+    <message:ID>IDREF15117</message:ID>
+    <message:Test>false</message:Test>
+    <message:Prepared>2026-12-05T20:04:14.2902766+01:00</message:Prepared>
+    <message:Sender id="Unknown" />
+    <message:Receiver id="Unknown" />
+  </message:Header>
+  <message:Structures>
+    <structure:Dataflows>
+      <structure:Dataflow id="DSD_NAMAIN1@DF_QNA" agencyID="OECD.SDD.NAD" version="1.1" isExternalReference="true" isFinal="true" structureURL="https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.NAD/DSD_NAMAIN1@DF_QNA/1.1">
+        <common:Name xml:lang="en">Quarterly National Accounts (for 'Developer API')</common:Name>
+        <common:Name xml:lang="fr">Comptes nationaux trimestriels ('API pour développeur')</common:Name>
+      </structure:Dataflow>
+      <structure:Dataflow id="DSD_KEI@DF_KEI" agencyID="OECD.SDD.STES" version="4.0" isExternalReference="true" isFinal="true" structureURL="https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.STES/DSD_KEI@DF_KEI/4.0">
+        <common:Name xml:lang="en">Key short-term economic indicators</common:Name>
+        <common:Name xml:lang="fr">Indicateurs économiques clés à court-terme</common:Name>
+      </structure:Dataflow>
+      <structure:Dataflow id="DSD_STES@DF_CLI" agencyID="OECD.SDD.STES" version="4.1" isExternalReference="true" isFinal="true" structureURL="https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.STES/DSD_STES@DF_CLI/4.1">
+        <common:Name xml:lang="en">Composite leading indicators</common:Name>
+        <common:Name xml:lang="fr">Indicateurs composites avancés</common:Name>
+      </structure:Dataflow>
+      <structure:Dataflow id="DSD_STES@DF_FINMARK" agencyID="OECD.SDD.STES" version="4.0" isExternalReference="true" isFinal="true" structureURL="https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.STES/DSD_STES@DF_FINMARK/4.0">
+        <common:Name xml:lang="en">Financial market</common:Name>
+        <common:Name xml:lang="fr">Marché financier</common:Name>
+      </structure:Dataflow>
+      <structure:Dataflow id="DSD_BATIS@DF_BATIS" agencyID="OECD.SDD.TPS" version="1.0" isExternalReference="true" isFinal="true" structureURL="https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.TPS/DSD_BATIS@DF_BATIS/1.0">
+        <common:Name xml:lang="en">Balanced trade in services (BaTIS)</common:Name>
+        <common:Name xml:lang="fr">Echanges équilibrés de services (BaTIS)</common:Name>
+      </structure:Dataflow>
+      <structure:Dataflow id="DSD_PRICES@DF_PRICES_ALL" agencyID="OECD.SDD.TPS" version="1.0" isExternalReference="true" isFinal="true" structureURL="https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.TPS/DSD_PRICES@DF_PRICES_ALL/1.0">
+        <common:Name xml:lang="en">Consumer price indices (CPIs, HICPs), COICOP 1999</common:Name>
+        <common:Name xml:lang="fr">Indices des prix à la consommation (IPCs, IPCHs), COICOP 1999</common:Name>
+      </structure:Dataflow>
+      </structure:Dataflows>
+  </message:Structures>
+</message:Structure>

@@ -1,3 +1,384 @@
 # oecd-api
 
-A small, typed Python wrapper for the OECD Data Explorer SDMX API. Work in progress.
+[![CI](https://github.com/hmorao95/oecd-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/oecd-api/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+A small, typed Python wrapper for the
+[OECD Data Explorer](https://data-explorer.oecd.org/) API.
+
+The OECD publishes its statistics through a keyless SDMX REST API
+(`https://sdmx.oecd.org/public/rest`): national accounts, prices, labour,
+leading indicators, trade, education, health, tax and some 1,500 other
+datasets. Each dataset is a dataflow owned by an agency
+(`OECD.SDD.STES,DSD_STES@DF_CLI` is the composite leading indicators). Each
+series has a key, one code per dimension joined by dots: in that dataflow,
+`USA.M.LI...AA...H` is the monthly, amplitude-adjusted US leading indicator.
+This wrapper handles the service's habits for you:
+
+- Lists and searches the dataflows, a dataflow's dimensions in key order and
+  the codes of any dimension or coded attribute. By default it lists only the
+  codes that have data in that dataflow; the shared code lists hold hundreds
+  more.
+- **Builds keys** from a mapping of dimension values
+  (`{"ref_area": ["USA", "DEU"], "measure": "LI"}`) and checks every code. A
+  raw key string works too.
+- Returns data as a **typed long frame**, one row per series and observation,
+  with each code's label and every attribute. Period labels (`2024`,
+  `2024-S1`, `2024-Q3`, `2024-07`, `2024-W27`, `2024-07-01`) become dates at
+  the period start.
+- Also offers a **wide frame** (one column per series) and the **tidy long
+  shape** shared by these wrappers (`date`, the key's dimensions, `value`,
+  `unit`), plus polars output.
+- Tells **when a dataflow last changed** (`last_updated`, `availability`), in
+  one small request, so you can skip downloads of unchanged data.
+- Exports to CSV/Excel/Parquet/JSON and keeps a CSV current by re-fetching a
+  two-year look-back window.
+- Keeps to the OECD's limit of **60 downloads an hour** and stops with a clear
+  error on a bot challenge. Nothing is cached: every call goes to the
+  service, and nothing is written to disk unless you export it.
+
+No API key is needed.
+
+## Quickstart
+
+You need [git](https://git-scm.com/downloads) and
+[uv](https://docs.astral.sh/uv/) installed.
+
+```bash
+git clone https://github.com/hmorao95/oecd-api.git
+cd oecd-api
+uv sync
+
+# Find a dataflow
+uv run oecd-api dataflows --search "leading indicators"
+
+# The US and German leading indicators since 2020, tidy, saved to outputs/
+uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --start 2020 --tidy --out cli.csv
+```
+
+A bare output filename is written into the repo's `outputs/` folder (its
+contents are gitignored). Pass a path with a directory to write elsewhere.
+
+The package is not on PyPI. It depends on
+[wrapkit](https://github.com/hmorao95/wrapkit), which is installed from GitHub
+by tag. Install it from a clone (as above) or from GitHub. The import name is
+`pyoecd`.
+
+## Usage from Python
+
+```python
+from pyoecd import OECD
+
+oecd = OECD()
+CLI = "OECD.SDD.STES,DSD_STES@DF_CLI"
+
+# What is there
+oecd.dataflows(search="leading")  # agency, flow, version, name
+oecd.dimensions(CLI)  # REF_AREA, FREQ, MEASURE, UNIT_MEASURE, ...
+oecd.codes(CLI, "ref_area", search="united")  # codes with data in this dataflow
+oecd.codes(CLI, "ref_area", with_data=False)  # the whole code list
+
+# Keys: a string, or dimension values (missing dimensions are wildcards)
+oecd.build_key(CLI, {"ref_area": ["USA", "DEU"], "freq": "M", "measure": "LI"})
+# 'USA+DEU.M.LI......'
+
+# Data: the long frame, one row per series and observation
+cli = oecd.data(CLI, "USA+DEU.M.LI...AA...H", start="2020-01")
+
+# Several series side by side, or the tidy shape
+wide = oecd.data(CLI, "USA+DEU.M.LI...AA...H", start="2020", wide=True)
+tidy = oecd.data(CLI, "USA+DEU.M.LI...AA...H", last_n=12, tidy=True)
+
+# Skip the download when nothing changed
+stamp = oecd.last_updated(CLI)  # Timestamp('2026-11-09 11:29:45+0000', tz='UTC')
+oecd.availability(CLI)  # update time, observation count, periods, codes with data
+
+# Export and incremental update
+oecd.to_parquet("cli.parquet", CLI, "USA+DEU.M.LI...AA...H")
+oecd.update_csv("cli.csv", CLI, "USA+DEU.M.LI...AA...H", tidy=True)
+```
+
+A dataflow can be named three ways. `AGENCY,ID` (as above) is the cheapest.
+`AGENCY,ID,VERSION` pins a version. The bare id (`DSD_STES@DF_CLI`) costs one
+extra structure request, the first time a client sees the dataflow, to look
+up its agency. A key given as a mapping also needs the structure; a key
+string with `AGENCY,ID` goes out as a single request.
+
+In a key string an empty part is a wildcard and `+` joins alternatives:
+`USA+DEU.M.LI...AA...H`; `all` (or no key) asks for every series. Codes are
+matched exactly, so they are not upper-cased; a mapping key is checked
+against the code lists, with a hint when only the case differs.
+
+## Data
+
+### Period labels and dates
+
+`date` is the first day of the period. `time_period` keeps the OECD's label.
+
+| Frequency | Label | `date` |
+|---|---|---|
+| annual | `2025` | 2025-01-01 |
+| half-yearly | `2026-S1` | 2026-01-01 |
+| quarterly | `2025-Q3` | 2025-07-01 |
+| monthly | `2025-12` | 2025-12-01 |
+| weekly | `2026-W43` | 2026-10-19 (the ISO week's Monday) |
+| daily | `2026-11-03` | 2026-11-03 |
+
+`start` and `end` take the same labels (or a `datetime.date`); both are
+inclusive, and a coarser label covers its whole period: `end="2025"` includes
+2025-Q4 and 2025-12. `parse_period(label)` does the conversion on its own.
+
+### Units
+
+OECD dataflows carry `UNIT_MEASURE` (a dimension or an attribute: `USD`,
+`IX` index, `PC` percentage) and `UNIT_MULT` (a power of ten: `6` is
+millions). The values are as published, not scaled. The tidy `unit` folds the
+two codes together: `USD millions`, `IX`. The long frame keeps both codes
+and their labels.
+
+## Output shapes
+
+### Long output (the default)
+
+One row per series and observation, sorted by key, then date. The columns
+use the OECD's ids in lower case:
+
+| Column | Holds |
+|---|---|
+| `key` | the dimension codes joined by dots, `USA.M.LI.IX._Z.AA.IX._Z.H` |
+| `ref_area`, `ref_area_label`, ... | each dimension's code and label, as text |
+| `time_period` | the period label as published |
+| `date` | the period start (`datetime64[ns]`) |
+| `obs_value` | float |
+| `obs_status`, `obs_status_label`, `unit_mult`, ... | each attribute's code and label, as text |
+
+`labels=False` asks for the codes only (`format=csvfile`), a smaller answer.
+
+### Wide output
+
+`wide=True` gives `date` plus one float column per series key.
+
+### Tidy output
+
+`tidy=True` returns the long shape shared by these wrappers:
+
+| Column | Holds |
+|---|---|
+| `date` | the period start (`datetime64[ns]`) |
+| the key's dimensions | `ref_area`, `freq`, `measure`, ... (string codes) |
+| `value` | float |
+| `unit` | `UNIT_MEASURE` with `UNIT_MULT` folded in (`USD millions`), or `<NA>` |
+
+Rows are sorted by the dimensions, then date.
+
+### Polars
+
+With the extra installed (`oecd-api[polars]`), `as_polars=True` on `data`
+returns a `polars.DataFrame` in any shape.
+
+### Incremental updates
+
+`update_csv(path, flow, key, ...)` keeps a CSV of the long or tidy shape.
+
+- The first run writes the full extract (from `start`, if given).
+- Later runs re-fetch a look-back window. It starts `lookback_days` (730 by
+  default) before the earliest of the series' last stored dates, so a series
+  that lags the others is re-read too. Most OECD datasets are revised once or
+  twice a year. Pass `start` to choose the window yourself, or a larger
+  `lookback_days` for older revisions.
+- Rows are upserted on the series key and date (in the tidy shape, the
+  dimensions and date). A file with nothing to change is left untouched.
+
+Each run is one download. To save it, check `last_updated()` first and run
+the update only when the dataflow changed since your last run:
+
+```python
+last_run = pd.Timestamp("2026-11-01", tz="UTC")  # kept by your script
+if oecd.last_updated(CLI) > last_run:
+    oecd.update_csv("cli.csv", CLI, "USA+DEU.M.LI...AA...H", tidy=True)
+```
+
+It returns only the new or revised rows. Use the same key and filters on
+every run. `new_observations(existing, flow, key, ...)` returns that delta
+for a DataFrame or CSV path without writing anything.
+
+## Request limits
+
+The OECD allows **60 data downloads per hour** and temporarily blocks
+requests beyond that; the count includes CSV downloads from the Data Explorer
+web pages
+([API best practices](https://www.oecd.org/en/data/insights/data-explainers/2024/11/Api-best-practices-and-recommendations.html),
+updated 5 November 2026, read 5 December 2026). This client keeps to that
+limit, defined as `pyoecd.RATE_LIMIT`:
+
+- The page counts data downloads. This client counts **every request** to
+  `sdmx.oecd.org` against the 60, structure queries included (the dataflow
+  list, a dataflow's structure, `last_updated`), and every retry. So requests
+  go out one at a time, at least **60 seconds apart**. The first request never
+  waits; a session that fetches a structure and then data takes a minute.
+- All clients in one Python process share this budget (one throttle per
+  host). Separate processes do not coordinate, and neither do your browser
+  downloads from the Data Explorer, which count against the same limit.
+- To slow down, pass a lower rate: `OECD(requests_per_second=1/120)` sends
+  one request every two minutes. `None` (the default) or `0` means the limit's
+  rate; the throttle cannot be turned off. Asking for more raises
+  `pyoecd.RateLimitError` when the client is built.
+- There is no daily quota, so wrapkit's `QuotaExhausted` never applies here.
+- A 500, 502, 503 or 504 answer or a dropped connection is retried with
+  exponential back-off (`max_retries`, 2 by default), each retry waiting its
+  turn. A 429 (limit exceeded) is never retried: it raises `pyoecd.OECDError`
+  at once, since retrying would only extend the block.
+- Requests from VPNs or anonymised sources are not permitted, and addresses
+  that look automated may get a **bot challenge**. The client never tries to
+  pass one: it raises `pyoecd.BotChallengeError`. Try later from your usual
+  connection, or download from the Data Explorer by hand.
+- The OECD blocks `firstNObservations` and `lastNObservations` for a dozen
+  very large dataflows
+  ([restricted parameters](https://www.oecd.org/en/data/insights/data-explainers/2026/03/Restricted-API-parameter.html),
+  updated 12 March 2026). The client refuses `first_n`/`last_n` for them
+  before sending anything (`pyoecd.RESTRICTED_N_OBSERVATIONS`); use `start`
+  and `end` instead.
+
+**No cache, by design.** The OECD recommends caching results locally. This
+client deliberately keeps no copy of answers on disk (the owner's rule for
+these wrappers); the dataflow list and structures are remembered in memory for
+the life of a client only. Use `last_updated()` to skip unchanged dataflows
+and `update_csv()` to keep your own copy current.
+
+## Errors
+
+- A key that matches nothing (HTTP 404 `NoRecordsFound`) returns an empty
+  frame.
+- A key with the wrong number of dimensions comes back as HTTP 403 with
+  "Not enough key values in query"; it is not a ban. An unknown dataflow is a
+  404. Both raise `pyoecd.OECDError` with the service's one-line reason.
+- A 413 means the query is too large or uses a restricted parameter.
+
+## Command line
+
+Every method of the CLI is a subcommand; run `uv run oecd-api --help`.
+
+```bash
+uv run oecd-api dataflows --search "consumer prices"
+uv run oecd-api dimensions OECD.SDD.STES,DSD_STES@DF_CLI
+uv run oecd-api codes OECD.SDD.STES,DSD_STES@DF_CLI ref_area --search euro
+uv run oecd-api codes OECD.SDD.STES,DSD_STES@DF_CLI ref_area --all-codes
+uv run oecd-api build-key OECD.SDD.STES,DSD_STES@DF_CLI --dims "ref_area=USA+DEU;freq=M;measure=LI"
+uv run oecd-api last-updated OECD.SDD.STES,DSD_STES@DF_CLI
+uv run oecd-api availability OECD.SDD.STES,DSD_STES@DF_CLI
+
+uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --start 2024 --end 2024-06
+uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --wide --out cli.xlsx
+uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --last-n 1 --no-labels
+
+uv run oecd-api update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --start 2000 --tidy
+```
+
+`--dims` takes `DIMENSION=CODE` pairs separated by `;`. Printed long frames
+show the key, period, value, status, unit and multiplier; `--out` writes
+every column and picks the format from the suffix (`.csv`, `.xlsx`,
+`.parquet`, `.json`). A failed command prints a one-line `Error: ...` and
+exits with code 1.
+
+## Logging
+
+The library logs to the `pyoecd` logger and stays silent until you attach a
+handler. Requests and throttle sleeps go out at `DEBUG`; retries after a 5xx
+answer at `WARNING`; one summary line per fetch, export or incremental update
+at `INFO`.
+
+```python
+import logging
+
+logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("pyoecd").setLevel(logging.INFO)
+```
+
+On the command line, two flags work with any command (before or after it):
+
+```bash
+# Colored log lines on stderr; stdout keeps only the command's output
+uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --start 2024 --log-level info
+
+# Also append a full DEBUG log with timestamps (bare names go to outputs/)
+uv run oecd-api update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --log-file oecd.log
+```
+
+`--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
+CLI quiet) or `error`. When a command fails, the full traceback goes to the log
+(visible with `--log-level debug`, always kept in `--log-file`).
+
+## Development
+
+```bash
+uv sync
+uv run pytest               # network-mocked tests + coverage
+uv run pytest -m live       # one smoke test against the real API (2 requests)
+```
+
+Full quality gate (mirrors CI):
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run codespell src tests README.md CHANGELOG.md
+uv run deptry src
+uv run interrogate -c pyproject.toml src tests   # docstring coverage >= 95%
+uv run mypy
+uv run ty check
+uv run pytest
+uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
+```
+
+In a clone, `uv sync` uses Python 3.12, set in `.python-version` (uv downloads
+it if needed). On Windows, avoid 3.10 and 3.11 in a clone whose path has
+non-ASCII characters, such as `C:\Users\João\...`. Those versions read the
+editable install's `.pth` file in the ANSI code page, so the path comes out
+garbled and `import pyoecd` fails with `ModuleNotFoundError`. On 3.10, setting
+`PYTHONUTF8=1` fixes it. On 3.11 it does not, so move the clone to an
+ASCII-only path or set `PYTHONPATH=src`. A regular, non-editable install is not
+affected.
+
+## Citation
+
+If you use this wrapper, please cite it (see [CITATION.cff](CITATION.cff)):
+
+> Morão, H. (2026). *oecd-api* (v0.1.0) [Software].
+> https://github.com/hmorao95/oecd-api
+
+Please also credit the data as the OECD asks (below).
+
+## Data and terms
+
+The MIT License ([LICENSE](LICENSE)) covers this code only, not the data.
+
+Data: [OECD](https://www.oecd.org/), [OECD Data Explorer](https://data-explorer.oecd.org/).
+Under section 3, "Data", of the
+[OECD Terms and Conditions](https://www.oecd.org/en/about/terms-conditions.html)
+(last updated 1 July 2024, read 5 December 2026):
+
+- Except where additional restrictions apply, you can extract from,
+  download, copy, adapt, print, distribute, share and embed the data for any
+  purpose, even for commercial use.
+- Credit the OECD with the citation given for the dataset or, if there is
+  none, in this form: "OECD (year), (dataset name), (data source) DOI or URL
+  (accessed on (date))". For example: OECD (2026), Composite leading
+  indicators, OECD Data Explorer, https://data-explorer.oecd.org/ (accessed on
+  5 December 2026).
+- When you share or license work made with the data, your sub-licences must
+  carry the same acknowledgment requirement, and require further
+  sub-licensees to do the same.
+- Some data are owned by third parties or carry their own terms. Check each
+  dataset's source metadata (the "source" tab in the Data Explorer) and ask
+  the owner for permission where needed.
+- The OECD may monitor use, change how much data one query or one period may
+  request, and block addresses that strain the service. The APIs come "as
+  is", without support, and may change or stop at any time.
+
+The test fixtures are small OECD answers, trimmed, plus two adapted files;
+see [tests/fixtures/NOTICE.md](tests/fixtures/NOTICE.md). This project is not
+affiliated with or endorsed by the OECD.

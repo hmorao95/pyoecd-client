@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--NSI Web Service v10.11.8.0-->
+<message:Structure xmlns:message="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:structure="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure" xmlns:common="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common">
+  <message:Header>
+    <message:ID>IDREF800</message:ID>
+    <message:Test>false</message:Test>
+    <message:Prepared>2026-12-03T05:00:54.4230241+01:00</message:Prepared>
+    <message:Sender id="Unknown" />
+    <message:Receiver id="Unknown" />
+  </message:Header>
+  <message:Structures>
+    <structure:Constraints>
+      <structure:ContentConstraint id="CR_A_DSD_STES@DF_CLI" agencyID="OECD.SDD.STES" version="4.1" validFrom="2026-11-09T11:29:45Z" isExternalReference="false" isFinal="false" type="Actual">
+        <common:Annotations>
+          <common:Annotation>
+            <common:AnnotationTitle>A</common:AnnotationTitle>
+            <common:AnnotationType>ReleaseVersion</common:AnnotationType>
+          </common:Annotation>
+          <common:Annotation id="obs_count">
+            <common:AnnotationTitle>240988</common:AnnotationTitle>
+            <common:AnnotationType>sdmx_metrics</common:AnnotationType>
+          </common:Annotation>
+        </common:Annotations>
+        <common:Name xml:lang="en">Availability (A) for DSD_STES@DF_CLI</common:Name>
+        <structure:ConstraintAttachment>
+          <structure:Dataflow>
+            <Ref id="DSD_STES@DF_CLI" version="4.1" agencyID="OECD.SDD.STES" package="datastructure" class="Dataflow" />
+          </structure:Dataflow>
+        </structure:ConstraintAttachment>
+        <structure:CubeRegion include="true">
+          <common:KeyValue id="REF_AREA">
+            <common:Value>ESP</common:Value>
+            <common:Value>CHN</common:Value>
+            <common:Value>ISR</common:Value>
+            <common:Value>ITA</common:Value>
+            <common:Value>TUR</common:Value>
+            <common:Value>USA</common:Value>
+            <common:Value>DEU</common:Value>
+            <common:Value>IND</common:Value>
+            <common:Value>HUN</common:Value>
+            <common:Value>SVN</common:Value>
+            <common:Value>LUX</common:Value>
+            <common:Value>BGR</common:Value>
+            <common:Value>G7</common:Value>
+            <common:Value>AUS</common:Value>
+            <common:Value>SVK</common:Value>
+            <common:Value>FIN</common:Value>
+            <common:Value>ROU</common:Value>
+            <common:Value>EA20</common:Value>
+            <common:Value>NLD</common:Value>
+            <common:Value>G4E</common:Value>
+            <common:Value>CAN</common:Value>
+            <common:Value>LTU</common:Value>
+            <common:Value>PRT</common:Value>
+            <common:Value>BEL</common:Value>
+            <common:Value>OECDXEA</common:Value>
+            <common:Value>NAFTA</common:Value>
+            <common:Value>GBR</common:Value>
+            <common:Value>BRA</common:Value>
+            <common:Value>CHL</common:Value>
+            <common:Value>ZAF</common:Value>
+            <common:Value>SWE</common:Value>
+            <common:Value>DNK</common:Value>
+            <common:Value>IDN</common:Value>
+            <common:Value>FRA</common:Value>
+            <common:Value>POL</common:Value>
+            <common:Value>RUS</common:Value>
+            <common:Value>LVA</common:Value>
+            <common:Value>G20</common:Value>
+            <common:Value>AUT</common:Value>
+            <common:Value>NZL</common:Value>
+            <common:Value>MEX</common:Value>
+            <common:Value>A5M</common:Value>
+            <common:Value>CZE</common:Value>
+            <common:Value>IRL</common:Value>
+            <common:Value>CHE</common:Value>
+            <common:Value>KOR</common:Value>
+            <common:Value>EU</common:Value>
+            <common:Value>NOR</common:Value>
+            <common:Value>COL</common:Value>
+            <common:Value>OECDE</common:Value>
+            <common:Value>GRC</common:Value>
+            <common:Value>OECD</common:Value>
+            <common:Value>JPN</common:Value>
+            <common:Value>CRI</common:Value>
+            <common:Value>HRV</common:Value>
+            <common:Value>EST</common:Value>
+            <common:Value>EA19</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="FREQ">
+            <common:Value>Q</common:Value>
+            <common:Value>M</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="MEASURE">
+            <common:Value>LI</common:Value>
+            <common:Value>LOCOTM</common:Value>
+            <common:Value>LOCOHS</common:Value>
+            <common:Value>RS</common:Value>
+            <common:Value>LOCONT</common:Value>
+            <common:Value>LOCOEM</common:Value>
+            <common:Value>LOCOAB</common:Value>
+            <common:Value>LOCOSP</common:Value>
+            <common:Value>LOCOSI</common:Value>
+            <common:Value>LOCODW</common:Value>
+            <common:Value>LOCOMG</common:Value>
+            <common:Value>CCICP</common:Value>
+            <common:Value>LOCOPP</common:Value>
+            <common:Value>LOCOPE</common:Value>
+            <common:Value>LOCOBI</common:Value>
+            <common:Value>LOCOMA</common:Value>
+            <common:Value>LOCOCI</common:Value>
+            <common:Value>LOCOBC</common:Value>
+            <common:Value>LOCOST</common:Value>
+            <common:Value>LOCOPG</common:Value>
+            <common:Value>LOCOBO</common:Value>
+            <common:Value>LOCOIS</common:Value>
+            <common:Value>LOCOTX</common:Value>
+            <common:Value>LOCOLT</common:Value>
+            <common:Value>LOCOBX</common:Value>
+            <common:Value>LOCOBE</common:Value>
+            <common:Value>BCICP</common:Value>
+            <common:Value>LOCOEX</common:Value>
+            <common:Value>LOCOBU</common:Value>
+            <common:Value>LOCOSK</common:Value>
+            <common:Value>LOCOBP</common:Value>
+            <common:Value>LOCOTA</common:Value>
+            <common:Value>LOCOPC</common:Value>
+            <common:Value>LOCOPM</common:Value>
+            <common:Value>LOCOBS</common:Value>
+            <common:Value>LOCOS3</common:Value>
+            <common:Value>LOCOBD</common:Value>
+            <common:Value>LOCOVR</common:Value>
+            <common:Value>LOCOTT</common:Value>
+            <common:Value>LOCOBF</common:Value>
+            <common:Value>LOCOOD</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="UNIT_MEASURE">
+            <common:Value>IX</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="ACTIVITY">
+            <common:Value>_Z</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="ADJUSTMENT">
+            <common:Value>TR</common:Value>
+            <common:Value>AA</common:Value>
+            <common:Value>Y</common:Value>
+            <common:Value>T</common:Value>
+            <common:Value>NOR</common:Value>
+            <common:Value>RT</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="TRANSFORMATION">
+            <common:Value>IX</common:Value>
+            <common:Value>GY</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="TIME_HORIZ">
+            <common:Value>_Z</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="METHODOLOGY">
+            <common:Value>H</common:Value>
+            <common:Value>N</common:Value>
+          </common:KeyValue>
+          <common:KeyValue id="TIME_PERIOD">
+            <common:TimeRange>
+              <common:StartPeriod isInclusive="true">1947-01-01T00:00:00</common:StartPeriod>
+              <common:EndPeriod isInclusive="true">2026-11-30T00:00:00</common:EndPeriod>
+            </common:TimeRange>
+          </common:KeyValue>
+        </structure:CubeRegion>
+      </structure:ContentConstraint>
+    </structure:Constraints>
+  </message:Structures>
+</message:Structure>
