@@ -1,12 +1,13 @@
-# oecd-api
+# pyoecd-client
 
-[![CI](https://github.com/hmorao95/oecd-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/oecd-api/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/pyoecd-client.svg)](https://pypi.org/project/pyoecd-client/)
+[![CI](https://github.com/hmorao95/pyoecd-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pyoecd-client/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
-[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://keepachangelog.com)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/license/mit)
 
 A small, typed Python wrapper for the
 [OECD Data Explorer](https://data-explorer.oecd.org/) API.
@@ -46,28 +47,26 @@ No API key is needed.
 
 ## Quickstart
 
-You need [git](https://git-scm.com/downloads) and
-[uv](https://docs.astral.sh/uv/) installed.
+Install it from PyPI (Python 3.12 or newer).
 
 ```bash
-git clone https://github.com/hmorao95/oecd-api.git
-cd oecd-api
-uv sync
-
-# Find a dataflow
-uv run oecd-api dataflows --search "leading indicators"
-
-# The US and German leading indicators since 2020, tidy, saved to outputs/
-uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --start 2020 --tidy --out cli.csv
+uv add pyoecd-client        # or: pip install pyoecd-client
+uv add "pyoecd-client[polars]"        # polars output; or: pip install "pyoecd-client[polars]"
 ```
 
-A bare output filename is written into the repo's `outputs/` folder (its
-contents are gitignored). Pass a path with a directory to write elsewhere.
+The import name is `pyoecd` and the command is `pyoecd-client`.
+In a uv project, run it with `uv run` (with pip, drop that prefix):
 
-The package is not on PyPI. It depends on
-[wrapkit](https://github.com/hmorao95/wrapkit), which is installed from GitHub
-by tag. Install it from a clone (as above) or from GitHub. The import name is
-`pyoecd`.
+```bash
+# Find a dataflow
+uv run pyoecd-client dataflows --search "leading indicators"
+
+# The US and German leading indicators since 2020, tidy, saved to outputs/
+uv run pyoecd-client data OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --start 2020 --tidy --out cli.csv
+```
+
+A bare output filename is written into an `outputs/` folder in the current
+directory. Pass a path with a directory to write elsewhere.
 
 ## Usage from Python
 
@@ -178,7 +177,7 @@ Rows are sorted by the dimensions, then date.
 
 ### Polars
 
-With the extra installed (`oecd-api[polars]`), `as_polars=True` on `data`
+With the extra installed (`pyoecd-client[polars]`), `as_polars=True` on `data`
 returns a `polars.DataFrame` in any shape.
 
 ### Incremental updates
@@ -261,22 +260,22 @@ and `update_csv()` to keep your own copy current.
 
 ## Command line
 
-Every method of the CLI is a subcommand; run `uv run oecd-api --help`.
+Every method of the CLI is a subcommand; run `uv run pyoecd-client --help`.
 
 ```bash
-uv run oecd-api dataflows --search "consumer prices"
-uv run oecd-api dimensions OECD.SDD.STES,DSD_STES@DF_CLI
-uv run oecd-api codes OECD.SDD.STES,DSD_STES@DF_CLI ref_area --search euro
-uv run oecd-api codes OECD.SDD.STES,DSD_STES@DF_CLI ref_area --all-codes
-uv run oecd-api build-key OECD.SDD.STES,DSD_STES@DF_CLI --dims "ref_area=USA+DEU;freq=M;measure=LI"
-uv run oecd-api last-updated OECD.SDD.STES,DSD_STES@DF_CLI
-uv run oecd-api availability OECD.SDD.STES,DSD_STES@DF_CLI
+uv run pyoecd-client dataflows --search "consumer prices"
+uv run pyoecd-client dimensions OECD.SDD.STES,DSD_STES@DF_CLI
+uv run pyoecd-client codes OECD.SDD.STES,DSD_STES@DF_CLI ref_area --search euro
+uv run pyoecd-client codes OECD.SDD.STES,DSD_STES@DF_CLI ref_area --all-codes
+uv run pyoecd-client build-key OECD.SDD.STES,DSD_STES@DF_CLI --dims "ref_area=USA+DEU;freq=M;measure=LI"
+uv run pyoecd-client last-updated OECD.SDD.STES,DSD_STES@DF_CLI
+uv run pyoecd-client availability OECD.SDD.STES,DSD_STES@DF_CLI
 
-uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --start 2024 --end 2024-06
-uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --wide --out cli.xlsx
-uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --last-n 1 --no-labels
+uv run pyoecd-client data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --start 2024 --end 2024-06
+uv run pyoecd-client data OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --wide --out cli.xlsx
+uv run pyoecd-client data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --last-n 1 --no-labels
 
-uv run oecd-api update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --start 2000 --tidy
+uv run pyoecd-client update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --start 2000 --tidy
 ```
 
 `--dims` takes `DIMENSION=CODE` pairs separated by `;`. Printed long frames
@@ -303,10 +302,10 @@ On the command line, two flags work with any command (before or after it):
 
 ```bash
 # Colored log lines on stderr; stdout keeps only the command's output
-uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --start 2024 --log-level info
+uv run pyoecd-client data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --start 2024 --log-level info
 
 # Also append a full DEBUG log with timestamps (bare names go to outputs/)
-uv run oecd-api update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --log-file oecd.log
+uv run pyoecd-client update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --log-file oecd.log
 ```
 
 `--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
@@ -334,21 +333,21 @@ uv run pytest
 uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
-oecd-api requires Python 3.12 or newer. In a clone, `uv sync` uses Python 3.12,
+pyoecd-client requires Python 3.12 or newer. In a clone, `uv sync` uses Python 3.12,
 set in `.python-version` (uv downloads it if needed).
 
 ## Citation
 
-If you use this wrapper, please cite it (see [CITATION.cff](CITATION.cff)):
+If you use this wrapper, please cite it (see `CITATION.cff` in the source distribution):
 
-> Morão, H. (2026). *oecd-api* (v0.2.0) [Software].
-> https://github.com/hmorao95/oecd-api
+> Morão, H. (2026). *pyoecd-client* (v0.2.0) [Software].
+> https://github.com/hmorao95/pyoecd-client
 
 Please also credit the data as the OECD asks (below).
 
 ## Data and terms
 
-The MIT License ([LICENSE](LICENSE)) covers this code only, not the data.
+The MIT License (`LICENSE` in the source distribution) covers this code only, not the data.
 
 Data: [OECD](https://www.oecd.org/), [OECD Data Explorer](https://data-explorer.oecd.org/).
 Under section 3, "Data", of the
@@ -374,5 +373,5 @@ Under section 3, "Data", of the
   is", without support, and may change or stop at any time.
 
 The test fixtures are small OECD answers, trimmed, plus two adapted files;
-see [tests/fixtures/NOTICE.md](tests/fixtures/NOTICE.md). This project is not
+see `tests/fixtures/NOTICE.md` in the source repository. This project is not
 affiliated with or endorsed by the OECD.

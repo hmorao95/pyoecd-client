@@ -1,15 +1,15 @@
-"""Sphinx configuration for the oecd-api documentation site."""
+"""Sphinx configuration for the pyoecd-client documentation site."""
 
 from __future__ import annotations
 
 from importlib import metadata
 
-project = "oecd-api"
+project = "pyoecd-client"
 author = "Hugo Morão"
 copyright = "2026, Hugo Morão"  # noqa: A001 - Sphinx requires this global name
 
 try:
-    release = metadata.version("oecd-api")
+    release = metadata.version("pyoecd-client")
 except metadata.PackageNotFoundError:  # pragma: no cover - not installed
     release = "0.0.0"
 version = release
@@ -38,8 +38,8 @@ intersphinx_mapping = {
 }
 
 html_theme = "pydata_sphinx_theme"
-html_title = "oecd-api"
+html_title = "pyoecd-client"
 html_theme_options = {
-    "github_url": "https://github.com/hmorao95/oecd-api",
+    "github_url": "https://github.com/hmorao95/pyoecd-client",
     "navigation_with_keys": True,
 }

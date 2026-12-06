@@ -575,7 +575,7 @@ def test_polars_missing_gives_hint(
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
-    with pytest.raises(ImportError, match=r"oecd-api\[polars\]"):
+    with pytest.raises(ImportError, match=r"pyoecd-client\[polars\]"):
         client.data(CLI, CLI_KEY, as_polars=True)
 
 
@@ -732,7 +732,7 @@ def test_every_request_waits_on_shared_throttle(sleeps: list[float]) -> None:
 def test_default_session() -> None:
     """The default client sends the package User-Agent and names itself."""
     oecd = OECD()
-    assert "oecd-api" in str(oecd.session.headers["User-Agent"])
+    assert "pyoecd-client" in str(oecd.session.headers["User-Agent"])
     assert repr(oecd) == "OECD(timeout=120.0)"
 
 
@@ -925,7 +925,7 @@ def test_main_turns_errors_into_exit_code(
 ) -> None:
     """An expected error prints one line and exits 1."""
     monkeypatch.setattr(
-        sys, "argv", ["oecd-api", "data", CLI, CLI_KEY, "--start", "June"]
+        sys, "argv", ["pyoecd-client", "data", CLI, CLI_KEY, "--start", "June"]
     )
     with pytest.raises(SystemExit) as excinfo:
         core.main()

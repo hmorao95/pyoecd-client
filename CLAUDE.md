@@ -18,5 +18,7 @@ Key reminders for this repo:
 - A wrong number of key dimensions comes back as HTTP 403 with a plain-text
   reason; it is not a ban.
 - Releases bump the version in `pyproject.toml`, `CITATION.cff`, the README
-  citation and `uv.lock` together; releases are GitHub-only (not on
-  PyPI; `publish.yml` is run by hand).
+  citation and `uv.lock` together; publishing a GitHub release uploads to
+  PyPI (`publish.yml`).
+- Citation and data terms: keep `CITATION.cff`, the README citation and the README
+  "Data and terms" section up to date; commit or ship nothing that the OECD's terms forbid redistributing.

@@ -1,4 +1,4 @@
-# oecd-api
+# pyoecd-client
 
 A small, typed Python wrapper for the OECD Data Explorer API, the OECD's SDMX
 web service: search the dataflows, describe their dimensions and codes, check

@@ -5,7 +5,7 @@ may find it useful too.
 
 ## What this is
 
-`oecd-api` is a small, typed Python wrapper for the OECD Data Explorer API,
+`pyoecd-client` is a small, typed Python wrapper for the OECD Data Explorer API,
 the OECD's SDMX REST web service (`https://sdmx.oecd.org/public/rest`). The
 import package is `pyoecd`. It mirrors the design of
 [`ecb-api`](https://github.com/hmorao95/ecb-api) (another SDMX wrapper) and
@@ -26,11 +26,11 @@ Layout:
 - `outputs/`: default destination for CLI extracts (contents gitignored).
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-pinned by git tag in `pyproject.toml`: the package logger and CLI log
+a PyPI dependency (`wrapkit>=0.4,<0.5`): the package logger and CLI log
 handlers; retries, the throttle and the User-Agent; the tidy frame and
 polars conversion; the incremental helpers; the file writer, the Fire
-helpers and the `main()` runner. Fix shared bugs there, release a tag, then
-bump the pin here.
+helpers and the `main()` runner. Fix shared bugs there, release it to PyPI, then
+bump the requirement here.
 
 What stays here: the period-label parser, dataflow-reference and key
 handling, the SDMX-ML structure and content-constraint parsers, the SDMX-CSV
@@ -42,7 +42,7 @@ CLI.
 
 ```bash
 uv sync
-uv run oecd-api --help
+uv run pyoecd-client --help
 ```
 
 No API key is needed, and the test suite needs no network.
@@ -185,6 +185,14 @@ Checked live on 5 December 2026 with eleven small, sequential requests.
 - CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
 - Add tests for every new behavior; keep coverage healthy.
 
+## Citation and data terms
+
+Keep `CITATION.cff` and the README citation in step with each release (the
+author e-mail is the GitHub no-reply address), and keep the README "Data and
+terms" section true: the MIT License covers the code only, the OECD's terms
+(section 3, Data) and credit line are stated, and nothing that the OECD's terms
+forbid redistributing is committed or shipped in the package.
+
 ## Git and releases
 
 - Work on a branch (`feature/…`, `fix/…`, `chore/…`), open a PR, and squash-merge
@@ -196,6 +204,6 @@ Checked live on 5 December 2026 with eleven small, sequential requests.
      citation and `uv.lock` (`uv lock`).
   3. Commit, push and wait for CI.
   4. Run `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- Releases are GitHub releases only: the package is not on PyPI (it depends on
-  wrapkit by git tag), so a GitHub release does **not** publish anywhere.
-  `.github/workflows/publish.yml` runs only by hand.
+- The package is on PyPI as `pyoecd-client`. Publishing a GitHub release runs
+  `.github/workflows/publish.yml` (Trusted Publishing), which checks that the
+  tag, `pyproject.toml` and `CITATION.cff` agree and uploads the build.
