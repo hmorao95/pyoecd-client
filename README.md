@@ -5,8 +5,8 @@
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
-[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://keepachangelog.com)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/license/mit)
 
 A small, typed Python wrapper for the
 [OECD Data Explorer](https://data-explorer.oecd.org/) API.
@@ -46,14 +46,17 @@ No API key is needed.
 
 ## Quickstart
 
-You need [git](https://git-scm.com/downloads) and
-[uv](https://docs.astral.sh/uv/) installed.
+Install it from PyPI (Python 3.12 or newer).
 
 ```bash
-git clone https://github.com/hmorao95/oecd-api.git
-cd oecd-api
-uv sync
+uv add oecd-api        # or: pip install oecd-api
+uv add "oecd-api[polars]"        # polars output; or: pip install "oecd-api[polars]"
+```
 
+The import name is `pyoecd` and the command is `oecd-api`.
+In a uv project, run it with `uv run` (with pip, drop that prefix):
+
+```bash
 # Find a dataflow
 uv run oecd-api dataflows --search "leading indicators"
 
@@ -61,13 +64,8 @@ uv run oecd-api dataflows --search "leading indicators"
 uv run oecd-api data OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --start 2020 --tidy --out cli.csv
 ```
 
-A bare output filename is written into the repo's `outputs/` folder (its
-contents are gitignored). Pass a path with a directory to write elsewhere.
-
-The package is not on PyPI. It depends on
-[wrapkit](https://github.com/hmorao95/wrapkit), which is installed from GitHub
-by tag. Install it from a clone (as above) or from GitHub. The import name is
-`pyoecd`.
+A bare output filename is written into an `outputs/` folder in the current
+directory. Pass a path with a directory to write elsewhere.
 
 ## Usage from Python
 
@@ -339,7 +337,7 @@ set in `.python-version` (uv downloads it if needed).
 
 ## Citation
 
-If you use this wrapper, please cite it (see [CITATION.cff](CITATION.cff)):
+If you use this wrapper, please cite it (see `CITATION.cff` in the source distribution):
 
 > Morão, H. (2026). *oecd-api* (v0.2.0) [Software].
 > https://github.com/hmorao95/oecd-api
@@ -348,7 +346,7 @@ Please also credit the data as the OECD asks (below).
 
 ## Data and terms
 
-The MIT License ([LICENSE](LICENSE)) covers this code only, not the data.
+The MIT License (`LICENSE` in the source distribution) covers this code only, not the data.
 
 Data: [OECD](https://www.oecd.org/), [OECD Data Explorer](https://data-explorer.oecd.org/).
 Under section 3, "Data", of the
@@ -374,5 +372,5 @@ Under section 3, "Data", of the
   is", without support, and may change or stop at any time.
 
 The test fixtures are small OECD answers, trimmed, plus two adapted files;
-see [tests/fixtures/NOTICE.md](tests/fixtures/NOTICE.md). This project is not
+see `tests/fixtures/NOTICE.md` in the source repository. This project is not
 affiliated with or endorsed by the OECD.
