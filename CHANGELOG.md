@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
-- Published to PyPI as `oecd-api`; wrapkit now comes from PyPI.
+- Renamed to `pyoecd-client` (was `oecd-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
+- Published to PyPI as `pyoecd-client`; wrapkit now comes from PyPI.
 - **Breaking:** Python 3.12 is now the minimum supported version (3.10 reached
   end of life in October 2026); 3.10 and 3.11 users keep the last release that
   supports them (0.1.0). CI runs on 3.12.
@@ -53,5 +54,5 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Network-mocked test suite on trimmed OECD answers, one opt-in live test,
   Sphinx docs.
 
-[Unreleased]: https://github.com/hmorao95/oecd-api/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/hmorao95/oecd-api/releases/tag/v0.1.0
+[Unreleased]: https://github.com/hmorao95/pyoecd-client/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hmorao95/pyoecd-client/releases/tag/v0.1.0

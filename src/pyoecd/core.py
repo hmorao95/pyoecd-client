@@ -43,9 +43,9 @@ Example:
     >>> oecd.last_updated("DSD_STES@DF_CLI")
 
 Command line:
-    oecd-api dataflows --search "leading indicator"
-    oecd-api data DSD_STES@DF_CLI USA.M.LI...AA...H --start 2024 --out cli.csv
-    oecd-api update-csv cli.csv DSD_STES@DF_CLI USA.M.LI...AA...H --tidy
+    pyoecd-client dataflows --search "leading indicator"
+    pyoecd-client data DSD_STES@DF_CLI USA.M.LI...AA...H --start 2024 --out cli.csv
+    pyoecd-client update-csv cli.csv DSD_STES@DF_CLI USA.M.LI...AA...H --tidy
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ __all__ = [
 _PACKAGE = "pyoecd"
 
 # Distribution name, for the polars install hint.
-_DIST = "oecd-api"
+_DIST = "pyoecd-client"
 
 #: Root of the OECD Data Explorer web service (the public dissemination space).
 BASE_URL = "https://sdmx.oecd.org/public/rest"
@@ -158,7 +158,9 @@ RESTRICTED_N_OBSERVATIONS = frozenset(
 )
 
 # Browser-like User-Agent naming this project.
-_USER_AGENT = user_agent("oecd-api", "0.1", "https://github.com/hmorao95/oecd-api")
+_USER_AGENT = user_agent(
+    "pyoecd-client", "0.1", "https://github.com/hmorao95/pyoecd-client"
+)
 
 #: What a series key argument accepts: a key string (``USA+DEU.M.LI...AA...H``;
 #: empty parts are wildcards, ``+`` joins alternatives), a mapping of
@@ -2410,7 +2412,7 @@ def main() -> None:
     """
     run(
         _Cli,
-        name="oecd-api",
+        name="pyoecd-client",
         logger=_log,
         expected=(
             ValueError,

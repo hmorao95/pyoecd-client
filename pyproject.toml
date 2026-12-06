@@ -1,5 +1,5 @@
 [project]
-name = "oecd-api"
+name = "pyoecd-client"
 version = "0.2.0"
 description = "Python wrapper for the OECD Data Explorer API (SDMX): search dataflows, describe their dimensions and codes, and fetch OECD statistics as typed, wide or tidy time series, within the OECD's 60 downloads an hour."
 readme = "README.md"
@@ -28,14 +28,14 @@ dependencies = [
 polars = ["polars>=1.0"]
 
 [project.urls]
-Homepage = "https://github.com/hmorao95/oecd-api"
-Repository = "https://github.com/hmorao95/oecd-api"
-Changelog = "https://github.com/hmorao95/oecd-api/blob/main/CHANGELOG.md"
-Issues = "https://github.com/hmorao95/oecd-api/issues"
+Homepage = "https://github.com/hmorao95/pyoecd-client"
+Repository = "https://github.com/hmorao95/pyoecd-client"
+Changelog = "https://github.com/hmorao95/pyoecd-client/blob/main/CHANGELOG.md"
+Issues = "https://github.com/hmorao95/pyoecd-client/issues"
 "Data source" = "https://data-explorer.oecd.org/"
 
 [project.scripts]
-oecd-api = "pyoecd.core:main"
+pyoecd-client = "pyoecd.core:main"
 
 [dependency-groups]
 dev = [
