@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `CLAUDE.md` now only points to `AGENTS.md`, which gains guidance on writing
   for human readers and on code review. An `.editorconfig` and a
   pull-request template are added.
+- Code moved to the standard wrapper layout: `core.py` is split into
+  `cli.py` (the Fire CLI and `main`, plus a new `cli` entry point),
+  `client.py` (`OECD`, `BASE_URL`, `RATE_LIMIT`), `exceptions.py`
+  (`OECDError`, `BotChallengeError`, `RateLimitError`), `periods.py`
+  (`parse_period`), `keys.py` (`KeySpec`, `build_key`,
+  `RESTRICTED_N_OBSERVATIONS`), `structure.py` (`Availability`), `frames.py`
+  and `incremental.py`; `__version__` is defined in `pyoecd/__init__.py`.
+  The `pyoecd-client` console script now targets `pyoecd.cli:cli`. Public
+  imports from `pyoecd` are unchanged.
 
 ### Security
 

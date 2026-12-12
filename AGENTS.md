@@ -16,9 +16,26 @@ There is no response cache.
 
 Layout:
 
-- `src/pyoecd/`: the package (`core.py` is the whole implementation;
-  `__init__.py` re-exports; `__main__.py` enables `python -m`).
-- `tests/`: network-mocked pytest suite, plus one test marked `live`.
+- `src/pyoecd/`: the package.
+  - `__init__.py`: re-exports the public API and holds `__version__`.
+  - `__main__.py`: only enables `python -m pyoecd` (runs `cli.cli`).
+  - `cli.py`: the Fire CLI (`_Cli`, `main()`) and the console-script entry
+    point `cli()`.
+  - `client.py`: `OECD`, the only module that makes HTTP requests
+    (`_request`, error answers, the bot-challenge check), with `BASE_URL`
+    and `RATE_LIMIT`.
+  - `exceptions.py`: `OECDError`, `BotChallengeError` and wrapkit's
+    `RateLimitError`.
+  - `periods.py`: `parse_period` and the `start`/`end` bounds.
+  - `keys.py`: `KeySpec`, `build_key`, dataflow references and
+    `RESTRICTED_N_OBSERVATIONS`.
+  - `structure.py`: structure messages (dataflows, dimensions, codes,
+    `Availability`) and the code checks.
+  - `frames.py`: SDMX-CSV answers to long, tidy and wide frames.
+  - `incremental.py`: the look-back and the upsert behind `update_csv`.
+- `tests/`: network-mocked pytest suite, one `test_<module>.py` per module,
+  plus `test_live.py` (one test marked `live`). `fakes.py` holds the fake
+  service and session; `conftest.py` the shared fixtures.
   `tests/fixtures/` holds small OECD answers, trimmed, and two adapted files
   (see its `NOTICE.md`; the OECD's terms allow redistribution with credit).
 - `docs/`: Sphinx site (the Docs workflow builds it; Pages deploys only once
@@ -183,7 +200,7 @@ Checked live on 5 December 2026 with eleven small, sequential requests.
 
 ## Tests
 
-- Feed the fake service in `tests/test_pyoecd.py` (`FakeOecd.request`, which
+- Feed the fake service in `tests/fakes.py` (`FakeOecd.request`, which
   routes paths to fixtures and treats unknown data paths as "no records"; it
   ignores `startPeriod`, so assert on the parameters sent) by monkeypatching
   `OECD._request` (the `client` fixture), or pass a `FakeSession`.
@@ -191,7 +208,7 @@ Checked live on 5 December 2026 with eleven small, sequential requests.
   state, so the 60 s spacing costs nothing in tests.
 - New fixtures: keep them small, credit the OECD and list them in
   `tests/fixtures/NOTICE.md`, saying whether they were trimmed or adapted.
-- CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
+- CLI tests drive fire directly: `fire.Fire(cli._Cli, command=[...])`.
 - Add tests for every new behavior; keep coverage healthy.
 
 ## Citation and data terms
@@ -239,10 +256,12 @@ forbid redistributing is committed or shipped in the package.
 - **Commit as the repo owner.** Do not skip hooks or bypass signing.
 - **Releasing** (SemVer):
   1. Move the `[Unreleased]` changelog items under a new version.
-  2. Bump the version in `pyproject.toml`, `CITATION.cff`, the README
+  2. Bump the version in `pyproject.toml`, `__version__` in
+     `src/pyoecd/__init__.py`, `CITATION.cff`, the README
      citation and `uv.lock` (`uv lock`).
   3. Commit, push and wait for CI.
   4. Run `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
 - The package is on PyPI as `pyoecd-client`. Publishing a GitHub release runs
   `.github/workflows/publish.yml` (Trusted Publishing), which checks that the
-  tag, `pyproject.toml` and `CITATION.cff` agree and uploads the build.
+  tag, `pyproject.toml`, `__version__` and `CITATION.cff` agree and uploads
+  the build.
