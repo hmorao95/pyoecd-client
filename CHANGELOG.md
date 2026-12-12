@@ -16,6 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   supports them (0.1.0). CI runs on 3.12.
 - Lock refreshed; soupsieve 4.x (security fixes).
 - `KeySpec` is written as a PEP 604 union.
+- Pre-commit hooks are pinned to commit SHAs and also check `pyproject.toml`,
+  the lockfile and the GitHub workflows (validate-pyproject, uv-lock, zizmor,
+  actionlint, check-github-workflows).
+- `CLAUDE.md` now only points to `AGENTS.md`, which gains guidance on writing
+  for human readers and on code review. An `.editorconfig` and a
+  pull-request template are added.
+
+### Security
+
+- GitHub Actions are pinned to commit SHAs, checkouts no longer keep the
+  token, workflows default to read-only permissions (write access only in
+  the job that needs it), and Dependabot waits seven days before proposing
+  a new release.
 
 ## [0.1.0] - 2026-12-05
 

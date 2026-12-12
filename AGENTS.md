@@ -73,6 +73,15 @@ requests, a minute apart); CI does not.
 Do not weaken the gate to make it pass. Fix the code, or if a rule is genuinely
 wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
 
+`uvx pre-commit run --all-files` runs the hooks in `.pre-commit-config.yaml`
+(install them once with `uvx pre-commit install`). Besides ruff, codespell,
+mypy and ty, they check `pyproject.toml` (validate-pyproject), that `uv.lock`
+matches it (uv-lock), and the workflows (zizmor, actionlint,
+check-github-workflows). mypy and ty run through `uv run` at the locked
+versions; every other hook is pinned to a commit SHA. Update them with
+`uvx pre-commit autoupdate --freeze`, then set ruff and codespell back to the
+versions in `uv.lock` if it moved them past those.
+
 `.python-version` pins the local environment to Python 3.12, the supported
 floor. CI runs the checks there by setting `UV_PYTHON` for the job. Keep that
 variable.
@@ -91,7 +100,7 @@ Checked live on 5 December 2026 with eleven small, sequential requests.
 - `RATE_LIMIT = RateLimit(per_hour=60)` with throttle key `sdmx.oecd.org`.
   The page counts data downloads; the client counts every request (structure
   queries and retries too), so the spacing is 60 s. Keep every request behind
-  the throttle.
+  the throttle, and keep live exploration to a handful of requests.
 - A bot challenge is the CDN's (Cloudflare) "Just a moment..." page or a
   `cf-mitigated: challenge` header. `_is_challenge` detects it and the client
   raises `BotChallengeError`. Never add code that tries to pass it.
@@ -192,6 +201,36 @@ author e-mail is the GitHub no-reply address), and keep the README "Data and
 terms" section true: the MIT License covers the code only, the OECD's terms
 (section 3, Data) and credit line are stated, and nothing that the OECD's terms
 forbid redistributing is committed or shipped in the package.
+
+## Writing for human readers
+
+- Code comments, docstrings, docs, changelog entries, commit messages and PR
+  descriptions are read later by someone who was not in the session that
+  wrote them. Write for that person.
+- Describe the final code and what you verified, not what you tried. Start
+  with the behaviour a user sees, or the problem being fixed, then the
+  implementation. Name functions, files and parameters as they are spelled
+  in the code.
+- Leave out rejected approaches, intermediate edits, the tools and local
+  commands you used, branch or draft status and the history of the session,
+  unless the reader needs them to understand the change.
+- A PR description says what changed and why. It does not list the checks CI
+  runs; it does mention what a reviewer cannot see from CI, such as a run
+  against the live service or a decision about the source's data terms.
+- Keep existing comments that are still useful; change them only when the
+  change makes them wrong.
+- Before you finish, reread each text you changed as a reader who has none of
+  the session's context.
+
+## Code review
+
+- Review thoroughly: report bugs, regressions, missing or weak tests, unclear
+  code, needless complexity and anything that departs from this guide.
+- Number the findings and order them from most to least severe. Give the file
+  and line for each, and say whether it blocks the merge.
+- Review the change itself: leave pre-existing problems in code it does not
+  touch out of the review, and do not hold human authors to rules meant only
+  for agents (committing as the repo owner, for example).
 
 ## Git and releases
 
