@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Security
 
+- `OECD.to_excel` and the CLI's `--out` with an `.xlsx` file store text that
+  starts with `=`, in a cell or a column header, as text rather than as a
+  live formula, so a value such as `=HYPERLINK(...)` in the API's data
+  cannot run when the workbook is opened. The sheet name (`data`) and the
+  columns are unchanged. wrapkit is now required at `>=0.5,<0.6` (was
+  `>=0.4,<0.5`); its `write_frame` carries the fix.
 - GitHub Actions are pinned to commit SHAs, checkouts no longer keep the
   token, workflows default to read-only permissions (write access only in
   the job that needs it), and Dependabot waits seven days before proposing
