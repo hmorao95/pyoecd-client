@@ -12,6 +12,8 @@ import pandas as pd
 import polars as pl
 import pytest
 import requests
+from wrapkit.testing import FakeResponse as WrapkitResponse
+from wrapkit.testing import FakeSession as WrapkitSession
 
 from fakes import (
     CLI,
@@ -440,6 +442,37 @@ def test_default_session() -> None:
     oecd = OECD()
     assert "pyoecd-client" in str(oecd.session.headers["User-Agent"])
     assert repr(oecd) == "OECD(timeout=120.0)"
+    assert repr(OECD(timeout=5)) == "OECD(timeout=5)"
+
+
+def test_callers_session_keeps_its_user_agent() -> None:
+    """A caller's own User-Agent is kept; requests' stock one is replaced."""
+    custom = WrapkitSession(WrapkitResponse(text="a"))
+    custom.headers["User-Agent"] = "custom/1.0"
+    OECD(session=custom)._request("dataflow/all")
+    assert "headers" not in custom.calls[0][2]
+    stock = WrapkitSession(WrapkitResponse(text="b"))
+    OECD(session=stock)._request("dataflow/all")
+    assert "pyoecd-client" in stock.calls[0][2]["headers"]["User-Agent"]
+
+
+def test_close_and_context_manager(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The client closes a session it made, never a caller's."""
+    closed: list[bool] = []
+    with OECD() as oecd:
+        monkeypatch.setattr(oecd.session, "close", lambda: closed.append(True))
+    assert closed
+    theirs = WrapkitSession()
+    with OECD(session=theirs):
+        pass
+    assert not theirs.closed
+
+
+def test_transport_error_is_raised_as_its_type() -> None:
+    """A dropped connection, once retries are spent, keeps its requests type."""
+    session = WrapkitSession(requests.ConnectionError("down"))
+    with pytest.raises(requests.ConnectionError, match="down"):
+        OECD(session=session, max_retries=0)._request("data/X/Y")
 
 
 # --------------------------------------------------------------------------- #
