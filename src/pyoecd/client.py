@@ -1,0 +1,966 @@
+"""
+Client and helpers for the OECD Data Explorer API (SDMX REST).
+
+The OECD publishes its statistics (national accounts, prices, labour,
+leading indicators, trade, education, health, tax and some 1,500 other
+datasets) through the OECD Data Explorer. Its web service,
+``https://sdmx.oecd.org/public/rest``, speaks SDMX REST: data are grouped in
+dataflows owned by an agency (``OECD.SDD.STES,DSD_STES@DF_CLI`` is the
+composite leading indicators), each series is addressed by a dot-separated
+key with one code per dimension of the dataflow's data structure
+(``USA.M.LI...AA...H``), and structure queries describe the dimensions and
+their code lists. No key is needed.
+
+This module hides that behind a small, typed client. :class:`OECD`:
+
+  * lists the dataflows (:meth:`~OECD.dataflows`), a dataflow's dimensions
+    (:meth:`~OECD.dimensions`) and the codes of a dimension or attribute
+    (:meth:`~OECD.codes`), by default only the codes that have data,
+  * builds series keys from a mapping of dimension values
+    (:meth:`~OECD.build_key`), checking every code,
+  * fetches data into a typed long DataFrame, one row per series and
+    observation with every code's label and every attribute
+    (:meth:`~OECD.data`), or a wide one (``wide=True``), or the tidy long
+    shape shared with the other wrappers (``tidy=True``),
+  * tells when a dataflow was last updated (:meth:`~OECD.last_updated`,
+    :meth:`~OECD.availability`), so a download can be skipped,
+  * writes CSV/Excel/Parquet/JSON and keeps a CSV current by re-fetching a
+    look-back window and upserting (:meth:`~OECD.update_csv`),
+  * keeps to the OECD's limit of 60 downloads an hour and stores nothing on
+    disk unless you export it.
+
+Data source (no API key needed):
+    https://data-explorer.oecd.org/
+
+Example:
+    >>> from pyoecd import OECD
+    >>> oecd = OECD()
+    >>> oecd.data("OECD.SDD.STES,DSD_STES@DF_CLI", "USA.M.LI...AA...H", start="2020")
+    >>> oecd.data("DSD_STES@DF_CLI", {"ref_area": ["USA", "DEU"], "measure": "LI"})
+    >>> oecd.last_updated("DSD_STES@DF_CLI")
+"""
+
+from __future__ import annotations
+
+import numbers  # Accepts numpy integers where ints are.
+from collections.abc import Mapping  # Keys and code lists.
+from pathlib import Path  # Cross-platform paths for the outputs.
+from typing import TYPE_CHECKING, Any, Literal, overload
+
+import pandas as pd  # The tabular data type returned throughout.
+import requests  # HTTP client for the OECD web service.
+
+# Shared plumbing of the wrappers (logging, retries, frames, CLI).
+from wrapkit.frames import as_polars as _to_polars
+from wrapkit.http import RateLimit, RetryPolicy, Throttle, get_with_retries, user_agent
+from wrapkit.incremental import read_existing, select_new
+from wrapkit.io import write_frame
+from wrapkit.log import loggable, package_logger
+
+from pyoecd.exceptions import BotChallengeError, OECDError
+from pyoecd.frames import _to_tidy, _to_wide, _typed
+from pyoecd.incremental import (
+    _apply_update,
+    _checked,
+    _key_value,
+    _lookback_start,
+    _no_wide,
+    _numeric,
+)
+from pyoecd.keys import _Flow, _flow, _key_text, _restricted, build_key
+from pyoecd.periods import _bound, _period_after, parse_period
+from pyoecd.structure import (
+    _actual_constraints,
+    _availability,
+    _check_codes,
+    _concept_name,
+    _find_component,
+    _parse_dataflows,
+    _parse_structure,
+    _xml,
+)
+
+if TYPE_CHECKING:
+    import datetime as dt
+    from collections.abc import Sequence
+
+    import polars as pl
+    from wrapkit.io import FrameFormat
+
+    from pyoecd.keys import KeySpec
+    from pyoecd.structure import Availability, _Structure
+
+# Package name, also the logger name.
+_PACKAGE = "pyoecd"
+
+# Distribution name, for the polars install hint.
+_DIST = "pyoecd-client"
+
+#: Root of the OECD Data Explorer web service (the public dissemination space).
+BASE_URL = "https://sdmx.oecd.org/public/rest"
+
+# Where the OECD states its limit and its restricted parameters.
+_LIMITS_PAGE = (
+    "https://www.oecd.org/en/data/insights/data-explainers/2024/11/"
+    "Api-best-practices-and-recommendations.html"
+)
+_RESTRICTED_PAGE = (
+    "https://www.oecd.org/en/data/insights/data-explainers/2026/03/"
+    "Restricted-API-parameter.html"
+)
+
+#: The request limit this client keeps to: the OECD's "60 data downloads per
+#: hour" (exceeding it gets the address temporarily blocked). The client
+#: counts every request to the host, structure queries included, so the
+#: spacing is one request a minute. Every client in the process shares it.
+RATE_LIMIT = RateLimit(
+    per_hour=60,
+    source=f"{_LIMITS_PAGE}, read 2026-12-05",
+)
+
+# Throttle key: every client in the process shares one request budget.
+_THROTTLE_KEY = "sdmx.oecd.org"
+
+# Browser-like User-Agent naming this project.
+_USER_AGENT = user_agent(
+    "pyoecd-client", "0.1", "https://github.com/hmorao95/pyoecd-client"
+)
+
+# Days re-fetched before the earliest last stored date on an update. Most
+# OECD datasets are revised once or twice a year, so two years covers them.
+_LOOKBACK_DAYS = 730
+
+# The body of a 404 that means "the query matched nothing".
+_NO_RECORDS = "NoRecordsFound"
+
+# The package logger. As a library it only emits records; the NullHandler keeps
+# them silent until an application (or the CLI) attaches a handler.
+_log = package_logger(_PACKAGE)
+
+
+def _error_text(resp: requests.Response) -> str:
+    """
+    Extract a short error message from an OECD error answer.
+
+    The service answers errors in plain text (``NoRecordsFound``, ``Not
+    enough key values in query, expecting 9 got 3``).
+
+    Args:
+        resp (requests.Response): The failed answer.
+
+    Returns:
+        str: The message.
+    """
+    text = resp.content.decode("utf-8-sig", errors="replace").strip()
+    return text[:300] or resp.reason or "no details"
+
+
+def _is_challenge(resp: requests.Response) -> bool:
+    """
+    Tell whether an answer is the content-delivery network's bot challenge.
+
+    Args:
+        resp (requests.Response): An answer.
+
+    Returns:
+        bool: True for a Cloudflare challenge page.
+    """
+    if resp.headers.get("cf-mitigated", "").lower() == "challenge":
+        return True
+    if resp.status_code not in {403, 429, 503}:
+        return False
+    head = resp.content[:4000].decode("utf-8", errors="replace")
+    return "challenges.cloudflare.com" in head or "<title>Just a moment" in head
+
+
+# --------------------------------------------------------------------------- #
+# Client
+# --------------------------------------------------------------------------- #
+class OECD:
+    """
+    Client for the OECD Data Explorer API.
+
+    One instance lists dataflows, describes their dimensions and codes, builds
+    series keys and pulls data into typed DataFrames. Network access and
+    retries are handled internally; every call goes to the service and no
+    answer is stored on disk. No API key is needed.
+
+    The OECD allows 60 downloads an hour per address. The client counts every
+    request, structure queries included, so requests go out one a minute:
+    pass ``AGENCY,ID`` with a key string to fetch data in one request, and
+    use :meth:`last_updated` to skip downloads of unchanged data.
+
+    Args:
+        timeout (float): Per-request timeout in seconds.
+        requests_per_second (float | None): Rate of network requests.
+            ``None`` or ``0`` means :data:`RATE_LIMIT`, one a minute; a
+            slower rate is allowed, a faster one raises
+            :class:`RateLimitError`. It cannot be turned off. Every client in
+            the process shares one budget.
+        max_retries (int): Retries after a 5xx answer or a dropped
+            connection, with exponential back-off (each retry also waits its
+            turn under the limit). A 429 is never retried.
+        session (requests.Session | None): Optional pre-configured session.
+    """
+
+    def __init__(
+        self,
+        timeout: float = 120.0,
+        requests_per_second: float | None = None,
+        max_retries: int = 2,
+        session: requests.Session | None = None,
+    ) -> None:
+        """
+        Initialise the client; performs no network access.
+
+        Args:
+            timeout (float): Per-request timeout in seconds.
+            requests_per_second (float | None): Rate of network requests;
+                ``None`` or ``0`` for :data:`RATE_LIMIT`. A faster rate raises
+                :class:`RateLimitError` (from the throttle).
+            max_retries (int): Retries for 5xx answers and transport errors.
+            session (requests.Session | None): Optional pre-built HTTP session.
+        """
+        self.timeout = timeout
+        # A 429 means the hourly quota is spent: retrying would only extend
+        # the block, so only server errors are retried.
+        self._policy = RetryPolicy(
+            max_retries=max_retries, statuses=frozenset({500, 502, 503, 504})
+        )
+        if session is None:
+            session = requests.Session()
+            session.headers["User-Agent"] = _USER_AGENT
+        self.session = session
+        self._throttle = Throttle(
+            requests_per_second, _log, limit=RATE_LIMIT, key=_THROTTLE_KEY
+        )
+        # Per-client, in-memory memos of the dataflow list and structure
+        # messages (reference metadata); nothing is written to disk.
+        self._flows: pd.DataFrame | None = None
+        self._structures: dict[tuple[str | None, str, str | None], _Structure] = {}
+
+    def __repr__(self) -> str:
+        """
+        Describe the client.
+
+        Returns:
+            str: ``OECD(timeout=...)``.
+        """
+        return f"OECD(timeout={self.timeout!r})"
+
+    # ------------------------------------------------------------------ #
+    # HTTP
+    # ------------------------------------------------------------------ #
+    def _request(
+        self,
+        path: str,
+        params: Sequence[tuple[str, str]] = (),
+        *,
+        missing_ok: bool = False,
+    ) -> str:
+        """
+        Perform one GET below :data:`BASE_URL` and return the body as text.
+
+        Waits its turn under :data:`RATE_LIMIT`, calls the service (retrying
+        5xx answers and dropped connections) and turns an HTTP error into a
+        short message. Nothing is stored on disk.
+
+        Args:
+            path (str): Path below the base URL, e.g. ``"dataflow/all"``.
+            params (Sequence[tuple[str, str]]): Query parameters.
+            missing_ok (bool): Answer ``""`` when the service says no data
+                matched (a 404 ``NoRecordsFound``), instead of raising.
+
+        Returns:
+            str: The body.
+
+        Raises:
+            BotChallengeError: If the answer is a bot challenge.
+            OECDError: If the service answers with an HTTP error.
+        """
+        url = f"{BASE_URL}/{path}"
+        _log.debug("GET %s %s", path, loggable(params, ()))
+        resp = get_with_retries(
+            self.session,
+            url,
+            policy=self._policy,
+            throttle=self._throttle,
+            logger=_log,
+            label=path,
+            params=list(params),
+            timeout=self.timeout,
+        )
+        if _is_challenge(resp):
+            msg = (
+                f"The OECD answered {path} with a bot challenge (HTTP "
+                f"{resp.status_code}). This client does not try to pass it. "
+                "Requests through VPNs or anonymising services are not "
+                "permitted; try later from your usual connection, or download "
+                "the data from https://data-explorer.oecd.org/."
+            )
+            raise BotChallengeError(msg)
+        if resp.status_code >= 400:  # ruff: ignore[magic-value-comparison] - HTTP error statuses
+            detail = _error_text(resp)
+            not_found = resp.status_code == 404  # ruff: ignore[magic-value-comparison] - HTTP 404
+            if missing_ok and not_found and detail.startswith(_NO_RECORDS):
+                _log.debug("No records for %s", path)
+                return ""
+            msg = f"OECD API error (HTTP {resp.status_code}) for {path}: {detail}"
+            if resp.status_code == 429:  # ruff: ignore[magic-value-comparison] - HTTP 429
+                msg += (
+                    f". The OECD allows {RATE_LIMIT.per_hour} downloads an "
+                    "hour and blocks an address that sends more for a while; "
+                    "wait before trying again."
+                )
+            elif resp.status_code == 413:  # ruff: ignore[magic-value-comparison] - HTTP 413
+                msg += f". The query is too large or uses a restricted parameter ({_RESTRICTED_PAGE})."
+            raise OECDError(msg)
+        return resp.content.decode("utf-8-sig", errors="replace")
+
+    # ------------------------------------------------------------------ #
+    # Browsing
+    # ------------------------------------------------------------------ #
+    def dataflows(self, search: str | None = None) -> pd.DataFrame:
+        """
+        List the dataflows of the OECD Data Explorer.
+
+        The list (about 1,500 dataflows) is fetched once per client.
+
+        Args:
+            search (str | None): Keep the dataflows whose agency, id or name
+                contains this text, ignoring case.
+
+        Returns:
+            pd.DataFrame: Columns ``[agency, flow, version, name]``.
+        """
+        if self._flows is None:
+            text = self._request("dataflow/all", [("detail", "allstubs")])
+            self._flows = _parse_dataflows(text)
+        flows = self._flows
+        if search:
+            needle = search.strip().lower()
+            text_cols = flows["agency"] + " " + flows["flow"] + " " + flows["name"]
+            flows = flows[
+                text_cols.str.lower().str.contains(needle, regex=False).to_numpy()
+            ]
+        return flows.reset_index(drop=True)
+
+    def _structure(self, flow: str | _Flow) -> _Structure:
+        """
+        Fetch (once per client) a dataflow's structure with its references.
+
+        One request brings the data structure, the concept names, the code
+        lists and the "actual" content constraint (the codes with data). A
+        bare id is looked up across agencies (``dataflow/all/ID``).
+
+        Args:
+            flow (str | _Flow): The dataflow.
+
+        Returns:
+            _Structure: The parsed structure.
+        """
+        ref = flow if isinstance(flow, _Flow) else _flow(flow)
+        memo = (ref.agency, ref.id, ref.version)
+        if memo not in self._structures:
+            text = self._request(
+                f"dataflow/{ref.agency or 'all'}/{ref.id}/{ref.version or 'latest'}",
+                [("references", "all")],
+            )
+            spec = _parse_structure(text, ref)
+            self._structures[memo] = spec
+            self._structures[spec.flow.agency, spec.flow.id, spec.flow.version] = spec
+        return self._structures[memo]
+
+    def dimensions(self, flow: str) -> pd.DataFrame:
+        """
+        Describe a dataflow's key: its dimensions in order.
+
+        Args:
+            flow (str): The dataflow, ``DSD_STES@DF_CLI`` or
+                ``OECD.SDD.STES,DSD_STES@DF_CLI``.
+
+        Returns:
+            pd.DataFrame: Columns ``[position, dimension, name, codelist,
+            codes, with_data]``: the dimension id, its concept name, its code
+            list, the number of codes in the list and the number of them that
+            have data in this dataflow (``<NA>`` when the OECD sends no
+            availability).
+        """
+        spec = self._structure(flow)
+        avail = spec.availability.codes if spec.availability else None
+        frame = pd.DataFrame(
+            [
+                {
+                    "position": d.position,
+                    "dimension": d.id,
+                    "name": _concept_name(spec, d),
+                    "codelist": d.codelist[1] if d.codelist else None,
+                    "codes": len(spec.codelists.get(d.codelist, {})) if d.codelist else 0,
+                    "with_data": len(avail.get(d.id, ())) if avail is not None else None,
+                }
+                for d in spec.dimensions
+            ],
+            columns=["position", "dimension", "name", "codelist", "codes", "with_data"],
+        )  # fmt: skip
+        frame["with_data"] = frame["with_data"].astype("Int64")
+        return frame
+
+    def codes(
+        self,
+        flow: str,
+        dimension: str,
+        search: str | None = None,
+        *,
+        with_data: bool = True,
+    ) -> pd.DataFrame:
+        """
+        List the codes of a dimension (or a coded attribute such as ``UNIT_MULT``).
+
+        Args:
+            flow (str): The dataflow.
+            dimension (str): A dimension or attribute id, ignoring case.
+            search (str | None): Keep the codes whose code or name contains
+                this text, ignoring case.
+            with_data (bool): Keep only the codes that have data in this
+                dataflow (the code lists are shared, and can hold hundreds of
+                codes a dataflow does not use). Attributes, and dataflows
+                without availability, list every code.
+
+        Returns:
+            pd.DataFrame: Columns ``[code, name]``.
+
+        Raises:
+            ValueError: If the dataflow has no such dimension or attribute, or
+                it is not coded.
+        """
+        spec = self._structure(flow)
+        found = _find_component(spec, dimension)
+        if found.codelist is None:
+            msg = f"{spec.flow.id}'s {found.id} is free text, without a code list."
+            raise ValueError(msg)
+        listing = spec.codelists.get(found.codelist, {})
+        frame = pd.DataFrame(list(listing.items()), columns=["code", "name"])
+        avail = spec.availability.codes.get(found.id) if spec.availability else None
+        if with_data and avail is not None:
+            frame = frame[frame["code"].isin(avail).to_numpy()]
+        if search:
+            needle = search.strip().lower()
+            text = frame["code"].str.lower() + " " + frame["name"].str.lower()
+            frame = frame[text.str.contains(needle, regex=False).to_numpy()]
+        return frame.reset_index(drop=True)
+
+    def build_key(self, flow: str, values: Mapping[str, Any] | None = None) -> str:
+        """
+        Build a series key for a dataflow from dimension values.
+
+        Reads the dimension order from the dataflow's structure (one request,
+        then remembered) and checks every code against the dimension's code
+        list; see :func:`build_key`.
+
+        Args:
+            flow (str): The dataflow.
+            values (Mapping[str, Any] | None): Dimension id (any case) to a
+                code, ``+``-joined codes, a list of codes or ``None``; missing
+                dimensions are wildcards.
+
+        Returns:
+            str: The key, such as ``USA+DEU.M.LI......``.
+        """
+        spec = self._structure(flow)
+        key = build_key([d.id for d in spec.dimensions], values or {})
+        _check_codes(spec, key)
+        return key
+
+    def _target(self, flow: str, key: KeySpec) -> tuple[_Flow, str]:
+        """
+        Resolve a dataflow and a key argument.
+
+        The structure is fetched only when it is needed: for a bare dataflow
+        id (to learn its agency) or a mapping of dimension values.
+
+        Args:
+            flow (str): The dataflow.
+            key (KeySpec): A key string, a mapping or ``None``.
+
+        Returns:
+            tuple[_Flow, str]: The dataflow with its agency, and the key.
+        """
+        ref = _flow(flow)
+        if isinstance(key, Mapping):
+            spec = self._structure(ref)
+            return spec.flow, self.build_key(flow, key)
+        text = _key_text(key) if key is not None else "all"
+        if ref.agency is None:
+            ref = self._structure(ref).flow
+        return ref, text
+
+    # ------------------------------------------------------------------ #
+    # Availability
+    # ------------------------------------------------------------------ #
+    def availability(self, flow: str) -> Availability:
+        """
+        Ask when a dataflow was last updated, and what it holds.
+
+        One small request (the dataflow's "actual" content constraint, a few
+        kilobytes), never remembered. The OECD recommends it to decide
+        whether a dataset needs downloading again.
+
+        Args:
+            flow (str): The dataflow.
+
+        Returns:
+            Availability: Update time (UTC), observation count, first and
+            last period, and the codes with data per dimension.
+
+        Raises:
+            OECDError: If the OECD sends no availability for the dataflow.
+        """
+        ref = _flow(flow)
+        text = self._request(
+            f"contentconstraint/{ref.agency or 'all'}/CR_A_{ref.id}/latest"
+        )
+        found = [_availability(c) for c in _actual_constraints(_xml(text))]
+        mine = [a for a in found if a.flow.split(",")[-1] == ref.id] or found
+        if not mine:
+            msg = f"The OECD sent no availability for {ref.text()}."
+            raise OECDError(msg)
+        return mine[0]
+
+    def last_updated(self, flow: str) -> pd.Timestamp | None:
+        """
+        Return when a dataflow's data last changed.
+
+        Compare it with the time of your last download and skip the download
+        when nothing changed (see :meth:`availability`).
+
+        Args:
+            flow (str): The dataflow.
+
+        Returns:
+            pd.Timestamp | None: The update time (UTC), or ``None`` when the
+            OECD gives none.
+        """
+        return self.availability(flow).updated
+
+    # ------------------------------------------------------------------ #
+    # Data
+    # ------------------------------------------------------------------ #
+    def _fetch_long(
+        self,
+        flow: str,
+        key: KeySpec = None,
+        start: str | dt.date | None = None,
+        end: str | dt.date | None = None,
+        *,
+        first_n: int | None = None,
+        last_n: int | None = None,
+        labels: bool = True,
+    ) -> pd.DataFrame:
+        """
+        Run one data query and return the typed long frame.
+
+        Args:
+            flow (str): The dataflow.
+            key (KeySpec): The series key.
+            start (str | dt.date | None): Inclusive first period.
+            end (str | dt.date | None): Inclusive last period.
+            first_n (int | None): At most this many observations per series,
+                from the first.
+            last_n (int | None): At most this many observations per series,
+                from the latest.
+            labels (bool): Ask for the labels of the codes as well.
+
+        Returns:
+            pd.DataFrame: The rows.
+
+        Raises:
+            ValueError: For a bad bound, a start after the end, a bad count or
+                a count on a dataflow where the OECD blocks it.
+        """
+        lo, hi = _bound(start, "start"), _bound(end, "end")
+        # The end covers its whole period: 2024-07 to 2024 is a valid range.
+        if lo and hi and parse_period(lo) >= _period_after(hi):
+            msg = f"start={start!r} is after end={end!r}."
+            raise ValueError(msg)
+        firsts, lasts = _count(first_n, "first_n"), _count(last_n, "last_n")
+        ref, text_key = self._target(flow, key)
+        if (firsts or lasts) and _restricted(ref):
+            msg = (
+                f"The OECD blocks first_n/last_n for {ref.agency},{ref.id} "
+                f"(see {_RESTRICTED_PAGE}); use start/end instead."
+            )
+            raise ValueError(msg)
+        params = [("format", "csvfilewithlabels" if labels else "csvfile")]
+        for name, value in (
+            ("startPeriod", lo),
+            ("endPeriod", hi),
+            ("firstNObservations", firsts),
+            ("lastNObservations", lasts),
+        ):
+            if value is not None:
+                params.append((name, value))
+        body = self._request(
+            f"data/{ref.data_ref()}/{text_key}", params, missing_ok=True
+        )
+        frame, _ = _typed(body)
+        _log.info("%s/%s: fetched %d rows", ref.id, text_key, len(frame))
+        return frame
+
+    @overload
+    def data(
+        self,
+        flow: str,
+        key: KeySpec = ...,
+        start: str | dt.date | None = ...,
+        end: str | dt.date | None = ...,
+        *,
+        first_n: int | None = ...,
+        last_n: int | None = ...,
+        labels: bool = ...,
+        wide: bool = ...,
+        tidy: bool = ...,
+        as_polars: Literal[False] = ...,
+    ) -> pd.DataFrame: ...
+
+    @overload
+    def data(
+        self,
+        flow: str,
+        key: KeySpec = ...,
+        start: str | dt.date | None = ...,
+        end: str | dt.date | None = ...,
+        *,
+        first_n: int | None = ...,
+        last_n: int | None = ...,
+        labels: bool = ...,
+        wide: bool = ...,
+        tidy: bool = ...,
+        as_polars: Literal[True],
+    ) -> pl.DataFrame: ...
+
+    def data(
+        self,
+        flow: str,
+        key: KeySpec = None,
+        start: str | dt.date | None = None,
+        end: str | dt.date | None = None,
+        *,
+        first_n: int | None = None,
+        last_n: int | None = None,
+        labels: bool = True,
+        wide: bool = False,
+        tidy: bool = False,
+        as_polars: bool = False,
+    ) -> pd.DataFrame | pl.DataFrame:
+        """
+        Fetch data of a dataflow into a DataFrame.
+
+        The default (long) frame has one row per series and observation:
+        ``key`` (the dimension codes joined by dots, ``USA.M.LI.IX._Z.AA.IX._Z.H``),
+        each dimension's code and its label (``ref_area``,
+        ``ref_area_label``, ...), the raw ``time_period`` label, ``date``
+        (the first day of the period), ``obs_value`` (float) and each
+        attribute's code and label (``obs_status``, ``unit_mult``,
+        ``decimals``, ...), all as text under the OECD's ids in lower case.
+        Rows are sorted by key, then date.
+
+        ``wide=True`` pivots to ``date`` plus one column per series key;
+        ``tidy=True`` returns the long shape shared with the other wrappers:
+        ``date``, the key's dimensions, ``value`` and ``unit``
+        (``UNIT_MEASURE`` with ``UNIT_MULT`` folded in: ``USD millions``).
+
+        A query that matches nothing returns an empty frame. Both period
+        bounds are inclusive; a coarser label covers its whole period
+        (``end="2024"`` includes 2024-Q4 and 2024-12).
+
+        Each call is one download, counted against the OECD's 60 an hour. A
+        bare dataflow id or a mapping key adds one structure request the
+        first time a client sees the dataflow.
+
+        Args:
+            flow (str): The dataflow: ``OECD.SDD.STES,DSD_STES@DF_CLI``
+                (fastest), ``OECD.SDD.STES,DSD_STES@DF_CLI,4.1`` (a pinned
+                version) or the bare id ``DSD_STES@DF_CLI``.
+            key (KeySpec): A key string (``USA+DEU.M.LI...AA...H``; empty
+                parts are wildcards, ``+`` joins alternatives), a mapping of
+                dimension values (``{"ref_area": ["USA", "DEU"],
+                "measure": "LI"}``, checked against the code lists) or
+                ``None`` for every series of the dataflow.
+            start (str | dt.date | None): Inclusive first period.
+            end (str | dt.date | None): Inclusive last period.
+            first_n (int | None): At most this many observations per series,
+                counting from the first.
+            last_n (int | None): At most this many observations per series,
+                counting back from the latest. The OECD blocks both counts for
+                a few very large dataflows (:data:`RESTRICTED_N_OBSERVATIONS`).
+            labels (bool): Include the label columns; ``False`` asks for the
+                codes only (a smaller answer).
+            wide (bool): Return one column per series.
+            tidy (bool): Return the tidy long shape.
+            as_polars (bool): Return a polars DataFrame (needs the ``polars``
+                extra).
+
+        A bad argument raises ``ValueError``; an error answer from the service
+        raises :class:`OECDError`.
+
+        Returns:
+            pd.DataFrame | pl.DataFrame: The observations.
+
+        Raises:
+            ValueError: If both ``wide`` and ``tidy`` are asked for.
+        """
+        if wide and tidy:
+            msg = "Pick one of wide=True and tidy=True."
+            raise ValueError(msg)
+        frame = self._fetch_long(
+            flow, key, start, end, first_n=first_n, last_n=last_n, labels=labels
+        )
+        if tidy:
+            frame = _to_tidy(frame)
+        elif wide:
+            frame = _to_wide(frame)
+        return _to_polars(frame, _DIST) if as_polars else frame
+
+    def _fetch(
+        self, flow: str, key: KeySpec, kwargs: Mapping[str, Any]
+    ) -> pd.DataFrame:
+        """
+        Run :meth:`data` for a pandas result, ignoring ``as_polars``.
+
+        Args:
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            kwargs (Mapping[str, Any]): Further :meth:`data` arguments.
+
+        Returns:
+            pd.DataFrame: The rows.
+        """
+        options = {k: v for k, v in kwargs.items() if k != "as_polars"}
+        return self.data(flow, key, **options, as_polars=False)
+
+    # ------------------------------------------------------------------ #
+    # Export
+    # ------------------------------------------------------------------ #
+    def _write(
+        self,
+        path: str | Path,
+        fmt: FrameFormat,
+        flow: str,
+        key: KeySpec,
+        kwargs: Mapping[str, Any],
+    ) -> Path:
+        """
+        Fetch with :meth:`data` and write the result.
+
+        Args:
+            path (str | Path): Destination.
+            fmt (FrameFormat): Output format.
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            kwargs (Mapping[str, Any]): Further :meth:`data` arguments.
+
+        Returns:
+            Path: The path written.
+        """
+        frame = self._fetch(flow, key, kwargs)
+        written = write_frame(frame, path, fmt)
+        _log.info("Wrote %d rows to %s", len(frame), written)
+        return written
+
+    def to_csv(
+        self, path: str | Path, flow: str, key: KeySpec = None, **kwargs: Any
+    ) -> Path:
+        """
+        Fetch with :meth:`data` and write a CSV.
+
+        Args:
+            path (str | Path): Destination ``.csv`` path.
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            **kwargs (Any): Further :meth:`data` arguments.
+
+        Returns:
+            Path: The path written.
+        """
+        return self._write(path, "csv", flow, key, kwargs)
+
+    def to_excel(
+        self, path: str | Path, flow: str, key: KeySpec = None, **kwargs: Any
+    ) -> Path:
+        """
+        Fetch with :meth:`data` and write an Excel workbook (sheet ``data``).
+
+        Args:
+            path (str | Path): Destination ``.xlsx`` path.
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            **kwargs (Any): Further :meth:`data` arguments.
+
+        Returns:
+            Path: The path written.
+        """
+        return self._write(path, "excel", flow, key, kwargs)
+
+    def to_parquet(
+        self, path: str | Path, flow: str, key: KeySpec = None, **kwargs: Any
+    ) -> Path:
+        """
+        Fetch with :meth:`data` and write a Parquet file.
+
+        Args:
+            path (str | Path): Destination ``.parquet`` path.
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            **kwargs (Any): Further :meth:`data` arguments.
+
+        Returns:
+            Path: The path written.
+        """
+        return self._write(path, "parquet", flow, key, kwargs)
+
+    def to_json(
+        self, path: str | Path, flow: str, key: KeySpec = None, **kwargs: Any
+    ) -> Path:
+        """
+        Fetch with :meth:`data` and write JSON records (ISO dates).
+
+        Args:
+            path (str | Path): Destination ``.json`` path.
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            **kwargs (Any): Further :meth:`data` arguments.
+
+        Returns:
+            Path: The path written.
+        """
+        return self._write(path, "json", flow, key, kwargs)
+
+    # ------------------------------------------------------------------ #
+    # Incremental update
+    # ------------------------------------------------------------------ #
+    def new_observations(
+        self,
+        existing: pd.DataFrame | str | Path,
+        flow: str,
+        key: KeySpec = None,
+        *,
+        include_revisions: bool = True,
+        **kwargs: Any,
+    ) -> pd.DataFrame:
+        """
+        Fetch only the observations missing from an already-extracted set.
+
+        The file-free building block behind :meth:`update_csv`: it fetches with
+        :meth:`data` and returns the rows whose key (series key and date; in
+        the tidy shape the dimensions and date) is not in ``existing``, plus,
+        with ``include_revisions``, rows whose values have since changed. Pass
+        ``start`` to limit the fetch.
+
+        Args:
+            existing (pd.DataFrame | str | Path): The prior extract (long or
+                tidy), or a path to its CSV (a missing file counts as empty).
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            include_revisions (bool): Also return revised rows.
+            **kwargs (Any): Further :meth:`data` arguments (``start``,
+                ``tidy``, ...); not ``wide``.
+
+        Returns:
+            pd.DataFrame: The new (and revised) rows.
+        """
+        tidy = bool(kwargs.get("tidy"))
+        _no_wide(kwargs)
+        fresh = self._fetch(flow, key, kwargs)
+        if fresh.empty:
+            return fresh
+        keys, values = _key_value(fresh, tidy=tidy)
+        prior = read_existing(existing, fresh, _numeric(values))
+        if len(prior.columns):  # an empty DataFrame() means nothing stored yet
+            source = (
+                "The existing extract"
+                if isinstance(existing, pd.DataFrame)
+                else existing
+            )
+            _checked(prior, source, tidy=tidy)
+        new = select_new(
+            fresh, prior, keys, values, include_revisions=include_revisions
+        )
+        _log.info("%s: %d new/revised rows versus the existing extract", flow, len(new))
+        return new
+
+    def update_csv(
+        self,
+        path: str | Path,
+        flow: str,
+        key: KeySpec = None,
+        *,
+        lookback_days: int = _LOOKBACK_DAYS,
+        **kwargs: Any,
+    ) -> pd.DataFrame:
+        """
+        Incrementally update a CSV with new and revised observations.
+
+        On the first run the full extract is written. Later runs re-fetch a
+        look-back window: from ``lookback_days`` (730 by default) before the
+        earliest of the series' last stored dates. The rows are upserted on
+        the key (series key and date; in the tidy shape the dimensions and
+        date): new rows are appended, changed values overwrite stale ones,
+        and stored history is kept. An unchanged file is left untouched. An
+        explicit ``start`` replaces the look-back. Use the same key and
+        filters on every run.
+
+        Each run is one download. To save it when nothing changed, check
+        :meth:`last_updated` first.
+
+        Args:
+            path (str | Path): CSV to create or update in place.
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            lookback_days (int): Days re-fetched before the earliest of the
+                series' last stored dates.
+            **kwargs (Any): Further :meth:`data` arguments (``start``,
+                ``end``, ``tidy``, ``labels``, ...); not ``wide``.
+
+        Returns:
+            pd.DataFrame: The rows newly added or revised; empty when the file
+            was already up to date.
+        """
+        path = Path(path)
+        tidy = bool(kwargs.get("tidy"))
+        _no_wide(kwargs)
+        options = {k: v for k, v in kwargs.items() if k not in {"tidy", "as_polars"}}
+        stored = path.exists() and path.stat().st_size > 0
+        if stored and options.get("start") is None:
+            options["start"] = _lookback_start(path, lookback_days, tidy=tidy)
+        long = self.data(flow, key, **options)
+        fresh = _to_tidy(long) if tidy else long
+        if not stored:
+            if fresh.empty:
+                _log.info("Nothing to write to %s", path)
+                return fresh
+            write_frame(fresh, path, "csv")
+            _log.info("Created %s with %d rows", path, len(fresh))
+            return fresh
+        return _apply_update(path, fresh, tidy=tidy)
+
+
+def _count(value: int | None, name: str) -> str | None:
+    """
+    Check an observation count.
+
+    Args:
+        value (int | None): The count.
+        name (str): The argument name.
+
+    Returns:
+        str | None: The count as text, or ``None``.
+
+    Raises:
+        ValueError: If the count is not a positive whole number.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral) or value < 1:
+        msg = f"{name} must be a positive whole number, got {value!r}."
+        raise ValueError(msg)
+    return str(int(value))

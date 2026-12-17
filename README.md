@@ -2,10 +2,12 @@
 
 [![PyPI](https://img.shields.io/pypi/v/pyoecd-client.svg)](https://pypi.org/project/pyoecd-client/)
 [![CI](https://github.com/hmorao95/pyoecd-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pyoecd-client/actions/workflows/ci.yml)
+[![Docs](https://github.com/hmorao95/pyoecd-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pyoecd-client/actions/workflows/docs.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
+[![zizmor](https://img.shields.io/badge/%F0%9F%8C%88-zizmor-white?labelColor=white)](https://zizmor.sh/)
 [![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://keepachangelog.com)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/license/mit)
 
@@ -311,6 +313,55 @@ uv run pyoecd-client update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI..
 `--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
 CLI quiet) or `error`. When a command fails, the full traceback goes to the log
 (visible with `--log-level debug`, always kept in `--log-file`).
+
+## Layout
+
+<!-- docs-layout-start -->
+
+The package follows the [layout shared by every wrapkit-based
+wrapper](https://github.com/hmorao95/wrapkit#wrapper-layout): `client.py` is
+the only module that makes HTTP requests and `cli.py` holds the command line
+and its entry point `pyoecd.cli:cli`.
+
+```text
+src/pyoecd/
+  __init__.py          Public package interface for `pyoecd`.
+  __main__.py          Run the command-line interface as `python -m pyoecd`.
+  cli.py               Command-line interface for `pyoecd`, built with
+                       python-fire.
+  client.py            Client and helpers for the OECD Data Explorer API (SDMX
+                       REST).
+  exceptions.py        Exception types raised by pyoecd.
+  frames.py            Build the frames the client returns from SDMX-CSV
+                       answers.
+  incremental.py       The look-back window and the upsert behind `update_csv`.
+  keys.py              Dataflow references and series keys.
+  periods.py           Read SDMX period labels and `start`/`end` bounds.
+  structure.py         Read SDMX structure messages: dataflows, dimensions,
+                       codes and availability.
+tests/
+  conftest.py          Shared pytest fixtures: the fake service (`fake`) and a
+                       client it answers (`client`).
+  fakes.py             Fakes shared by the tests.
+  test_cli.py          Tests for pyoecd.cli; the network is faked throughout.
+  test_client.py       Tests for pyoecd.client; the network is faked
+                       throughout.
+  test_exceptions.py   Tests for pyoecd.exceptions.
+  test_frames.py       Tests for pyoecd.frames.
+  test_incremental.py  Tests for pyoecd.incremental.
+  test_init.py         Tests for the package interface: exports and versions.
+  test_keys.py         Tests for pyoecd.keys: dataflow references and keys.
+  test_live.py         Live smoke test against the real OECD service (run with
+                       -m live).
+  test_main.py         Tests for python -m pyoecd.
+  test_periods.py      Tests for pyoecd.periods: period labels and bounds.
+  test_structure.py    Tests for pyoecd.structure: structure messages.
+  fixtures/            Recorded or synthetic answers; NOTICE.md gives their
+                       source.
+docs/                  Sphinx site.
+```
+
+<!-- docs-layout-end -->
 
 ## Development
 

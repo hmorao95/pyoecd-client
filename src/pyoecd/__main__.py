@@ -1,14 +1,10 @@
 """
-Module entry point enabling ``python -m pyoecd``.
+Run the command-line interface as ``python -m pyoecd``.
 
-Running the package as a module delegates to :func:`pyoecd.core.main`, which
-launches the Fire-generated command-line interface, the same as the
-``pyoecd-client`` console script.
+The ``pyoecd-client`` console script runs the same :func:`pyoecd.cli.cli`.
 """
 
-from __future__ import annotations
-
-from pyoecd.core import main
+from pyoecd.cli import cli
 
 if __name__ == "__main__":
-    main()
+    cli()
