@@ -21,9 +21,11 @@ Layout:
   - `__main__.py`: only enables `python -m pyoecd` (runs `cli.cli`).
   - `cli.py`: the Fire CLI (`_Cli`, `main()`) and the console-script entry
     point `cli()`.
-  - `client.py`: `OECD`, the only module that makes HTTP requests
-    (`_request`, error answers, the bot-challenge check), with `BASE_URL`
-    and `RATE_LIMIT`.
+  - `client.py`: `OECD`, the only module that makes HTTP requests, a
+    subclass of wrapkit's `BaseClient` (which brings the session, `close`
+    and `with`, the User-Agent, the timeout, the retries and the throttle);
+    the OECD's own parts are settings and the `_check` hook (error answers,
+    the bot-challenge check), with `_request`, `BASE_URL` and `RATE_LIMIT`.
   - `exceptions.py`: `OECDError`, `BotChallengeError` and wrapkit's
     `RateLimitError`.
   - `periods.py`: `parse_period` and the `start`/`end` bounds.
@@ -43,8 +45,9 @@ Layout:
 - `outputs/`: default destination for CLI extracts (contents gitignored).
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-a PyPI dependency (`wrapkit>=0.7,<0.8`): the package logger and CLI log
-handlers; retries, the throttle and the User-Agent; the tidy frame and
+a PyPI dependency (`wrapkit>=0.7,<0.8`): the client base class
+(`wrapkit.client.BaseClient`); the package logger and CLI log handlers;
+retries, the throttle and the User-Agent; the tidy frame and
 polars conversion; the incremental helpers; the file writer, the Fire
 helpers and the `main()` runner. Fix shared bugs there, release it to PyPI, then
 bump the requirement here.
@@ -186,8 +189,15 @@ Checked live on 5 December 2026 with eleven small, sequential requests.
 - **Exceptions**: assign the message to a `msg` variable, then `raise` (ruff
   `EM`). Service errors are `OECDError` (a `RuntimeError`).
 - **HTTP**: every request goes through the single `OECD._request` choke
-  point. It handles the throttle, retries, decoding, "no records"
-  (`missing_ok`), bot challenges and error messages. Tests mock that method
+  point. It calls `BaseClient._send`, which waits on the throttle, retries
+  (`_RETRY_POLICY`: 5xx and dropped connections, never 429) and runs
+  `OECD._check`: a bot challenge is `BotChallengeError`, every HTTP error but
+  the 404 `NoRecordsFound` is a short `OECDError`. `_request` then reads that
+  404 (`missing_ok`) and decodes the body itself (UTF-8, no byte-order mark;
+  `response_encoding = None`). The base class adds the User-Agent only when
+  the session has none or requests' stock one (`force_user_agent = False`),
+  so a caller's session keeps its own; the client's own session carries it.
+  No `cache_dir` is passed, so `BaseClient`'s cache stays off. Tests mock that method
   (or put a fake session underneath); never hit the network in the default
   test run.
 - **XML**: structure messages are parsed with the standard library (`_xml`);
@@ -204,8 +214,11 @@ Checked live on 5 December 2026 with eleven small, sequential requests.
   routes paths to fixtures and treats unknown data paths as "no records"; it
   ignores `startPeriod`, so assert on the parameters sent) by monkeypatching
   `OECD._request` (the `client` fixture), or pass a `FakeSession`.
-- `tests/conftest.py` records wrapkit's sleeps and clears the shared throttle
-  state, so the 60 s spacing costs nothing in tests.
+- `tests/conftest.py` loads `wrapkit.testing` (`pytest_plugins`); its autouse
+  `sleeps` fixture turns on `wrapkit_sleeps` (sleeps recorded, not slept; the
+  clock moves only by them) and `wrapkit_fresh_throttles` (fresh throttle
+  state), so the 60 s spacing costs nothing in tests; `cli_logger_fixture`
+  undoes any CLI logging setup after each test.
 - New fixtures: keep them small, credit the OECD and list them in
   `tests/fixtures/NOTICE.md`, saying whether they were trimmed or adapted.
 - CLI tests drive fire directly: `fire.Fire(cli._Cli, command=[...])`.

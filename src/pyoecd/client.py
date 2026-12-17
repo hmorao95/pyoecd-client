@@ -45,17 +45,17 @@ from __future__ import annotations
 import numbers  # Accepts numpy integers where ints are.
 from collections.abc import Mapping  # Keys and code lists.
 from pathlib import Path  # Cross-platform paths for the outputs.
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, overload, override
 
 import pandas as pd  # The tabular data type returned throughout.
-import requests  # HTTP client for the OECD web service.
 
-# Shared plumbing of the wrappers (logging, retries, frames, CLI).
+# Shared plumbing of the wrappers (client base, retries, frames, CLI).
+from wrapkit.client import BaseClient
 from wrapkit.frames import as_polars as _to_polars
-from wrapkit.http import RateLimit, RetryPolicy, Throttle, get_with_retries, user_agent
+from wrapkit.http import RateLimit, RetryPolicy
 from wrapkit.incremental import read_existing, select_new
 from wrapkit.io import write_frame
-from wrapkit.log import loggable, package_logger
+from wrapkit.log import package_logger
 
 from pyoecd.exceptions import BotChallengeError, OECDError
 from pyoecd.frames import _to_tidy, _to_wide, _typed
@@ -85,6 +85,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     import polars as pl
+    import requests  # HTTP client for the OECD web service.
     from wrapkit.io import FrameFormat
 
     from pyoecd.keys import KeySpec
@@ -121,10 +122,10 @@ RATE_LIMIT = RateLimit(
 # Throttle key: every client in the process shares one request budget.
 _THROTTLE_KEY = "sdmx.oecd.org"
 
-# Browser-like User-Agent naming this project.
-_USER_AGENT = user_agent(
-    "pyoecd-client", "0.1", "https://github.com/hmorao95/pyoecd-client"
-)
+# Retries: a 429 means the hourly quota is spent, and retrying would only
+# extend the block, so only server errors (and dropped connections) are
+# retried.
+_RETRY_POLICY = RetryPolicy(max_retries=2, statuses=frozenset({500, 502, 503, 504}))
 
 # Days re-fetched before the earliest last stored date on an update. Most
 # OECD datasets are revised once or twice a year, so two years covers them.
@@ -176,14 +177,15 @@ def _is_challenge(resp: requests.Response) -> bool:
 # --------------------------------------------------------------------------- #
 # Client
 # --------------------------------------------------------------------------- #
-class OECD:
+class OECD(BaseClient):
     """
     Client for the OECD Data Explorer API.
 
     One instance lists dataflows, describes their dimensions and codes, builds
     series keys and pulls data into typed DataFrames. Network access and
     retries are handled internally; every call goes to the service and no
-    answer is stored on disk. No API key is needed.
+    answer is stored on disk. No API key is needed. Use it as a context
+    manager, or call :meth:`close`, to close a session the client created.
 
     The OECD allows 60 downloads an hour per address. The client counts every
     request, structure queries included, so requests go out one a minute:
@@ -203,6 +205,21 @@ class OECD:
         session (requests.Session | None): Optional pre-configured session.
     """
 
+    distribution = _DIST
+    project_url = "https://github.com/hmorao95/pyoecd-client"
+    default_base_url = BASE_URL
+    default_timeout = 120.0
+    rate_limit = RATE_LIMIT
+    throttle_key = _THROTTLE_KEY
+    retry_policy = _RETRY_POLICY
+    logger = _log
+    error_class = OECDError
+    # Bodies are decoded here (UTF-8, without a byte-order mark).
+    response_encoding = None
+    # A caller's session keeps its own User-Agent, as it always has; the
+    # client's is sent only when the session has requests' stock one.
+    force_user_agent = False
+
     def __init__(
         self,
         timeout: float = 120.0,
@@ -221,36 +238,67 @@ class OECD:
             max_retries (int): Retries for 5xx answers and transport errors.
             session (requests.Session | None): Optional pre-built HTTP session.
         """
-        self.timeout = timeout
-        # A 429 means the hourly quota is spent: retrying would only extend
-        # the block, so only server errors are retried.
-        self._policy = RetryPolicy(
-            max_retries=max_retries, statuses=frozenset({500, 502, 503, 504})
+        # BaseClient owns the session (closed by close() and ``with`` when it
+        # created it), the User-Agent, the timeout, the retries and the
+        # throttle. It is given no cache folder: nothing is stored on disk.
+        super().__init__(
+            timeout=timeout,
+            requests_per_second=requests_per_second,
+            max_retries=max_retries,
+            session=session,
         )
         if session is None:
-            session = requests.Session()
-            session.headers["User-Agent"] = _USER_AGENT
-        self.session = session
-        self._throttle = Throttle(
-            requests_per_second, _log, limit=RATE_LIMIT, key=_THROTTLE_KEY
-        )
+            # The client's own session carries the User-Agent itself.
+            self.session.headers["User-Agent"] = self.user_agent
         # Per-client, in-memory memos of the dataflow list and structure
         # messages (reference metadata); nothing is written to disk.
         self._flows: pd.DataFrame | None = None
         self._structures: dict[tuple[str | None, str, str | None], _Structure] = {}
 
-    def __repr__(self) -> str:
-        """
-        Describe the client.
-
-        Returns:
-            str: ``OECD(timeout=...)``.
-        """
-        return f"OECD(timeout={self.timeout!r})"
-
     # ------------------------------------------------------------------ #
     # HTTP
     # ------------------------------------------------------------------ #
+    @override
+    def _check(self, resp: requests.Response, label: str) -> None:
+        """
+        Turn a bot challenge or an HTTP error into an exception.
+
+        A 404 ``NoRecordsFound`` means the query matched nothing; it is left
+        to :meth:`_request`, which answers ``""`` for it when asked to.
+
+        Args:
+            resp (requests.Response): The answer.
+            label (str): The path, for the message.
+
+        Raises:
+            BotChallengeError: If the answer is a bot challenge.
+            OECDError: If the service answers with another HTTP error.
+        """
+        if _is_challenge(resp):
+            msg = (
+                f"The OECD answered {label} with a bot challenge (HTTP "
+                f"{resp.status_code}). This client does not try to pass it. "
+                "Requests through VPNs or anonymising services are not "
+                "permitted; try later from your usual connection, or download "
+                "the data from https://data-explorer.oecd.org/."
+            )
+            raise BotChallengeError(msg)
+        if resp.status_code < 400:  # ruff: ignore[magic-value-comparison] - HTTP error statuses
+            return
+        detail = _error_text(resp)
+        if resp.status_code == 404 and detail.startswith(_NO_RECORDS):  # ruff: ignore[magic-value-comparison] - HTTP 404
+            return
+        msg = f"OECD API error (HTTP {resp.status_code}) for {label}: {detail}"
+        if resp.status_code == 429:  # ruff: ignore[magic-value-comparison] - HTTP 429
+            msg += (
+                f". The OECD allows {RATE_LIMIT.per_hour} downloads an "
+                "hour and blocks an address that sends more for a while; "
+                "wait before trying again."
+            )
+        elif resp.status_code == 413:  # ruff: ignore[magic-value-comparison] - HTTP 413
+            msg += f". The query is too large or uses a restricted parameter ({_RESTRICTED_PAGE})."
+        raise OECDError(msg)
+
     def _request(
         self,
         path: str,
@@ -271,49 +319,21 @@ class OECD:
             missing_ok (bool): Answer ``""`` when the service says no data
                 matched (a 404 ``NoRecordsFound``), instead of raising.
 
+        An answer that is a bot challenge raises :class:`BotChallengeError`
+        (see :meth:`_check`).
+
         Returns:
             str: The body.
 
         Raises:
-            BotChallengeError: If the answer is a bot challenge.
             OECDError: If the service answers with an HTTP error.
         """
-        url = f"{BASE_URL}/{path}"
-        _log.debug("GET %s %s", path, loggable(params, ()))
-        resp = get_with_retries(
-            self.session,
-            url,
-            policy=self._policy,
-            throttle=self._throttle,
-            logger=_log,
-            label=path,
-            params=list(params),
-            timeout=self.timeout,
-        )
-        if _is_challenge(resp):
-            msg = (
-                f"The OECD answered {path} with a bot challenge (HTTP "
-                f"{resp.status_code}). This client does not try to pass it. "
-                "Requests through VPNs or anonymising services are not "
-                "permitted; try later from your usual connection, or download "
-                "the data from https://data-explorer.oecd.org/."
-            )
-            raise BotChallengeError(msg)
-        if resp.status_code >= 400:  # ruff: ignore[magic-value-comparison] - HTTP error statuses
-            detail = _error_text(resp)
-            not_found = resp.status_code == 404  # ruff: ignore[magic-value-comparison] - HTTP 404
-            if missing_ok and not_found and detail.startswith(_NO_RECORDS):
+        resp = self._send("GET", path, params=list(params), label=path)
+        if resp.status_code == 404:  # ruff: ignore[magic-value-comparison] - HTTP 404 NoRecordsFound (see _check)
+            if missing_ok:
                 _log.debug("No records for %s", path)
                 return ""
-            msg = f"OECD API error (HTTP {resp.status_code}) for {path}: {detail}"
-            if resp.status_code == 429:  # ruff: ignore[magic-value-comparison] - HTTP 429
-                msg += (
-                    f". The OECD allows {RATE_LIMIT.per_hour} downloads an "
-                    "hour and blocks an address that sends more for a while; "
-                    "wait before trying again."
-                )
-            elif resp.status_code == 413:  # ruff: ignore[magic-value-comparison] - HTTP 413
-                msg += f". The query is too large or uses a restricted parameter ({_RESTRICTED_PAGE})."
+            msg = f"OECD API error (HTTP 404) for {path}: {_error_text(resp)}"
             raise OECDError(msg)
         return resp.content.decode("utf-8-sig", errors="replace")
 
