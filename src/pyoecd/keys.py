@@ -1,15 +1,19 @@
 """
-Dataflow references and series keys.
+This module handles dataflow references and series keys.
 
 :func:`build_key` turns a mapping of dimension codes into an SDMX key;
 :data:`KeySpec` is what a ``key`` argument accepts. No HTTP requests.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re  # Validates keys, flows and period labels.
-from collections.abc import Iterable, Mapping, Sequence  # Keys and code lists.
-from typing import Any, NamedTuple
+import re  # For validating keys and flow references
+from collections.abc import (
+    Iterable,  # For telling code lists from scalars
+    Mapping,  # For key values given as a mapping
+    Sequence,  # For dimension and code lists
+)
+from typing import Any, NamedTuple  # For loose value types and the flow record
 
 #: Dataflows (``AGENCY,ID``) for which the OECD blocks ``firstNObservations``
 #: and ``lastNObservations`` (HTTP 413), as listed on its "restricted API
@@ -50,7 +54,7 @@ _KEY_TEXT = re.compile(r"^[A-Za-z0-9_@$\-+.]*$")
 # Dataflows and keys
 # --------------------------------------------------------------------------- #
 class _Flow(NamedTuple):
-    """A dataflow reference: agency (if known), id and version (if pinned)."""
+    """This class is a dataflow reference: agency (if known), id and version (if pinned)."""
 
     agency: str | None
     id: str
@@ -58,7 +62,7 @@ class _Flow(NamedTuple):
 
     def data_ref(self) -> str:
         """
-        Return the reference a data query takes.
+        This method returns the reference a data query takes.
 
         Returns:
             str: ``AGENCY,ID,VERSION`` (an empty version means the latest).
@@ -67,7 +71,7 @@ class _Flow(NamedTuple):
 
     def text(self) -> str:
         """
-        Return the reference as a user writes it.
+        This method returns the reference as a user writes it.
 
         Returns:
             str: ``AGENCY,ID`` or ``ID``, with ``,VERSION`` when pinned.
@@ -78,7 +82,7 @@ class _Flow(NamedTuple):
 
 def _flow(flow: str) -> _Flow:
     """
-    Parse and check a dataflow reference.
+    This function parses and checks a dataflow reference.
 
     Args:
         flow (str): ``DSD_STES@DF_CLI``, ``OECD.SDD.STES,DSD_STES@DF_CLI`` or
@@ -105,7 +109,7 @@ def _flow(flow: str) -> _Flow:
 
 def _codes_text(value: object) -> str:
     """
-    Render one dimension's value in a key: a code, ``+`` alternatives or a wildcard.
+    This function renders one dimension's value in a key: a code, ``+`` alternatives or a wildcard.
 
     Args:
         value (object): A code (``"USA"`` or ``"USA+DEU"``), several codes,
@@ -124,7 +128,7 @@ def _codes_text(value: object) -> str:
 
 def build_key(dimensions: Sequence[str], values: Mapping[str, Any]) -> str:
     """
-    Build a series key from dimension values, in the data structure's order.
+    This function builds a series key from dimension values, in the data structure's order.
 
     Dimension ids match ignoring case (``ref_area`` or ``REF_AREA``). A
     dimension left out, or given ``None`` or an empty list, is a wildcard.
@@ -155,7 +159,7 @@ def build_key(dimensions: Sequence[str], values: Mapping[str, Any]) -> str:
 
 def _key_text(key: str) -> str:
     """
-    Normalise and check a key string.
+    This function normalises and checks a key string.
 
     Args:
         key (str): Such as ``USA.M.LI...AA...H``; ``all`` for every series.
@@ -177,7 +181,7 @@ def _key_text(key: str) -> str:
 
 def _restricted(flow: _Flow) -> bool:
     """
-    Tell whether ``first_n``/``last_n`` are blocked for a dataflow.
+    This function tells whether ``first_n``/``last_n`` are blocked for a dataflow.
 
     Args:
         flow (_Flow): The dataflow, with its agency.

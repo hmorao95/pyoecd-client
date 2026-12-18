@@ -1,18 +1,18 @@
-"""Tests for pyoecd.cli; the network is faked throughout."""
+"""This module tests pyoecd.cli; the network is faked throughout."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import sys
-from pathlib import Path
-from typing import Any
+import sys  # For faking the command-line arguments
+from pathlib import Path  # For the temporary output paths
+from typing import Any  # For the CLI fixture's loose type
 
-import fire
-import pandas as pd
-import pytest
+import fire  # For running the CLI class through Fire
+import pandas as pd  # For reading back the written CSV
+import pytest  # For fixtures, monkeypatching and raises checks
 
-from fakes import CLI, CLI_KEY, FakeOecd, load_fixture
-from pyoecd import OECD, structure
-from pyoecd import cli as cli_module
+from fakes import CLI, CLI_KEY, FakeOecd, load_fixture  # For the fake service's data
+from pyoecd import OECD, structure  # For the client type and availability record
+from pyoecd import cli as cli_module  # For the CLI module under test
 
 
 # --------------------------------------------------------------------------- #
@@ -20,14 +20,14 @@ from pyoecd import cli as cli_module
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def cli(client: OECD, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
-    """The CLI class, building the fake-backed client, run from ``tmp_path``."""
+    """This function returns the CLI class, building the fake-backed client, run from ``tmp_path``."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli_module, "OECD", lambda: client)
     return cli_module._Cli
 
 
 def test_cli_browsing(cli: Any) -> None:
-    """Dataflows, dimensions, codes, keys and availability."""
+    """This function checks that the dataflows, dimensions, codes, keys and availability commands work."""
     assert "Composite leading indicators" in fire.Fire(cli, command=["dataflows"])
     assert "DF_CLI" in fire.Fire(cli, command=["dataflows", "--search", "leading"])
     assert "CL_AREA" in fire.Fire(cli, command=["dimensions", CLI])
@@ -53,7 +53,7 @@ def test_cli_browsing(cli: Any) -> None:
 
 
 def test_cli_availability_text_without_values() -> None:
-    """Missing fields print as dashes; long code lists are cut."""
+    """This function checks that missing fields print as dashes; long code lists are cut."""
     avail = structure.Availability(
         flow="A,B", updated=None, observations=None, start=None, end=None,
         codes={"X": tuple(f"C{i}" for i in range(15))},
@@ -65,7 +65,7 @@ def test_cli_availability_text_without_values() -> None:
 
 
 def test_cli_last_updated_unknown(cli: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A constraint without validFrom prints 'unknown'."""
+    """This function checks that a constraint without validFrom prints 'unknown'."""
     text = load_fixture("constraint_cli.xml").replace(
         'validFrom="2026-11-09T11:29:45Z"', ""
     )
@@ -75,7 +75,7 @@ def test_cli_last_updated_unknown(cli: Any, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_cli_data(cli: Any, tmp_path: Path, fake: FakeOecd) -> None:
-    """Data in each shape, printed or written."""
+    """This function checks that data in each shape is printed or written."""
     text = fire.Fire(cli, command=["data", CLI, CLI_KEY, "--start", "2026-06"])
     assert "obs_value" in text
     assert "ref_area_label" not in text  # only the main columns are printed
@@ -101,7 +101,7 @@ def test_cli_data(cli: Any, tmp_path: Path, fake: FakeOecd) -> None:
 
 
 def test_cli_update_csv(cli: Any, fake: FakeOecd) -> None:
-    """update-csv creates, then reports nothing new."""
+    """This function checks that update-csv creates the file, then reports nothing new."""
     command = ["update-csv", "cli.csv", CLI, CLI_KEY, "--start", "2026-01", "--tidy"]
     assert fire.Fire(cli, command=command) == (
         f"Wrote 10 new/revised rows -> {Path('outputs') / 'cli.csv'}"
@@ -115,7 +115,7 @@ def test_cli_update_csv(cli: Any, fake: FakeOecd) -> None:
 
 
 def test_dims_parsing() -> None:
-    """The --dims argument."""
+    """This function checks that the --dims argument is parsed."""
     assert cli_module._dims(None) is None
     assert cli_module._dims("REF_AREA=USA+DEU; measure = LI;;") == {
         "REF_AREA": "USA+DEU",
@@ -128,7 +128,7 @@ def test_dims_parsing() -> None:
 def test_main_turns_errors_into_exit_code(
     cli: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """An expected error prints one line and exits 1."""
+    """This function checks that an expected error prints one line and exits 1."""
     monkeypatch.setattr(
         sys, "argv", ["pyoecd-client", "data", CLI, CLI_KEY, "--start", "June"]
     )
@@ -141,7 +141,7 @@ def test_main_turns_errors_into_exit_code(
 def test_main_runs_and_logs_to_file(
     cli: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The log file collects the fetch summary."""
+    """This function checks that the log file collects the fetch summary."""
     monkeypatch.setattr(
         sys,
         "argv",
@@ -153,7 +153,7 @@ def test_main_runs_and_logs_to_file(
 
 
 def test_cli_entry_point_runs_main(monkeypatch: pytest.MonkeyPatch) -> None:
-    """cli() runs main(), the console script's entry point."""
+    """This function checks that cli() runs main(), the console script's entry point."""
     calls: list[str] = []
     monkeypatch.setattr(cli_module, "main", lambda: calls.append("main"))
     cli_module.cli()

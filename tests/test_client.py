@@ -1,45 +1,45 @@
-"""Tests for pyoecd.client; the network is faked throughout."""
+"""This module tests pyoecd.client; the network is faked throughout."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import builtins
-import json
-from pathlib import Path
-from typing import Any, cast
+import builtins  # For hiding polars from imports
+import json  # For reading back JSON records
+from pathlib import Path  # For the temporary output paths
+from typing import Any, cast  # For loose types and casts to API types
 
-import numpy as np
-import pandas as pd
-import polars as pl
-import pytest
-import requests
-from wrapkit.testing import FakeResponse as WrapkitResponse
-from wrapkit.testing import FakeSession as WrapkitSession
+import numpy as np  # For numpy counts and NaN checks
+import pandas as pd  # For the expected timestamps
+import polars as pl  # For checking the polars result
+import pytest  # For fixtures, raises checks and parametrisation
+import requests  # For the response type and transport errors
+from wrapkit.testing import FakeResponse as WrapkitResponse  # For a wrapkit fake answer
+from wrapkit.testing import FakeSession as WrapkitSession  # For a caller's own session
 
 from fakes import (
-    CLI,
-    CLI_KEY,
-    DIMS,
-    FakeOecd,
-    FakeResponse,
-    FakeSession,
-    load_fixture,
-    session_client,
+    CLI,  # For the leading indicators dataflow id
+    CLI_KEY,  # For its series key
+    DIMS,  # For its dimension ids
+    FakeOecd,  # For the fake service
+    FakeResponse,  # For queued fake answers
+    FakeSession,  # For a session answering from a queue
+    load_fixture,  # For editing the fixture messages
+    session_client,  # For a client on a fake session
 )
 from pyoecd import (
-    BASE_URL,
-    OECD,
-    RATE_LIMIT,
-    RESTRICTED_N_OBSERVATIONS,
-    BotChallengeError,
-    OECDError,
-    RateLimitError,
-    structure,
+    BASE_URL,  # For the expected request URL
+    OECD,  # For the client under test
+    RATE_LIMIT,  # For checking the published limit
+    RESTRICTED_N_OBSERVATIONS,  # For the restricted dataflows
+    BotChallengeError,  # For the bot challenge error
+    OECDError,  # For the service errors expected
+    RateLimitError,  # For the too-fast throttle error
+    structure,  # For the code check helper
 )
-from pyoecd import client as client_module
+from pyoecd import client as client_module  # For the bot challenge test
 
 
 def test_dataflows(client: OECD, fake: FakeOecd) -> None:
-    """The stubbed dataflow list, with search, fetched once."""
+    """This function checks that the stubbed dataflow list is searchable and fetched once."""
     flows = client.dataflows()
     assert list(flows.columns) == ["agency", "flow", "version", "name"]
     assert len(flows) == 6
@@ -52,7 +52,7 @@ def test_dataflows(client: OECD, fake: FakeOecd) -> None:
 
 
 def test_dimensions(client: OECD, fake: FakeOecd) -> None:
-    """Dimensions in key order, with concept names and code counts."""
+    """This function checks that dimensions come in key order, with concept names and code counts."""
     dims = client.dimensions("DSD_STES@DF_CLI")
     assert dims["dimension"].tolist() == DIMS
     assert dims["position"].tolist() == list(range(1, 10))
@@ -73,7 +73,7 @@ def test_dimensions(client: OECD, fake: FakeOecd) -> None:
 
 
 def test_codelist_versions(client: OECD) -> None:
-    """The DSD's code list version is the one used (CL_MEASURE 1.1, not 1.0)."""
+    """This function checks that the DSD's code list version is the one used (CL_MEASURE 1.1, not 1.0)."""
     spec = client._structure(CLI)
     measure = spec.dimensions[2]
     assert measure.codelist == ("OECD.SDD.STES", "CL_MEASURE", "1.1")
@@ -82,7 +82,7 @@ def test_codelist_versions(client: OECD) -> None:
 
 
 def test_codes(client: OECD) -> None:
-    """Codes with data by default; every code on request; attributes too."""
+    """This function checks that codes with data come by default, every code on request, and attributes too."""
     areas = client.codes(CLI, "ref_area")
     assert areas["code"].tolist() == ["FRA", "DEU", "USA", "G7"]
     assert len(client.codes(CLI, "REF_AREA", with_data=False)) == 5
@@ -97,7 +97,7 @@ def test_codes(client: OECD) -> None:
 
 
 def test_client_build_key_checks_codes(client: OECD) -> None:
-    """Codes are checked against the code lists, with a hint for case."""
+    """This function checks that codes are checked against the code lists, with a hint for case."""
     assert client.build_key(CLI, {"ref_area": ["USA", "DEU"]}) == "USA+DEU........"
     with pytest.raises(ValueError, match=r"'usa' is not a code.*Did you mean 'USA'"):
         client.build_key(CLI, {"ref_area": "usa"})
@@ -115,7 +115,7 @@ def test_client_build_key_checks_codes(client: OECD) -> None:
 # Availability
 # --------------------------------------------------------------------------- #
 def test_availability(client: OECD, fake: FakeOecd) -> None:
-    """The actual content constraint: update time, count, range and codes."""
+    """This function checks that the actual content constraint gives the update time, count, range and codes."""
     avail = client.availability(CLI)
     assert avail.flow == CLI
     assert avail.updated == pd.Timestamp("2026-11-09T11:29:45Z")
@@ -132,7 +132,7 @@ def test_availability(client: OECD, fake: FakeOecd) -> None:
 
 
 def test_availability_missing(client: OECD, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No actual constraint is an error; a structure without one has no counts."""
+    """This function checks that no actual constraint is an error and a structure without one has no counts."""
     text = load_fixture("constraint_cli.xml").replace('type="Actual"', 'type="Allowed"')
     monkeypatch.setattr(OECD, "_request", lambda *a, **k: text)
     with pytest.raises(OECDError, match="no availability"):
@@ -150,7 +150,7 @@ def test_availability_missing(client: OECD, monkeypatch: pytest.MonkeyPatch) -> 
 # Data
 # --------------------------------------------------------------------------- #
 def test_data_long_frame(client: OECD, fake: FakeOecd) -> None:
-    """The long frame: key, codes and labels, period, date, value, attributes."""
+    """This function checks that the long frame has the key, codes and labels, period, date, value and attributes."""
     frame = client.data(CLI, CLI_KEY, start="2026-06")
     assert list(frame.columns[:5]) == [
         "key",
@@ -187,7 +187,7 @@ def test_data_long_frame(client: OECD, fake: FakeOecd) -> None:
 
 
 def test_data_codes_only(client: OECD, fake: FakeOecd) -> None:
-    """labels=False asks for csvfile (SDMX-CSV 1.0) and has no label columns."""
+    """This function checks that labels=False asks for csvfile (SDMX-CSV 1.0) and has no label columns."""
     frame = client.data(CLI, CLI_KEY, labels=False)
     assert not any(c.endswith("_label") for c in frame.columns)
     assert list(frame.columns[:3]) == ["key", "ref_area", "freq"]
@@ -196,7 +196,7 @@ def test_data_codes_only(client: OECD, fake: FakeOecd) -> None:
 
 
 def test_data_bare_id_and_mapping(client: OECD, fake: FakeOecd) -> None:
-    """A bare id or a mapping fetches the structure once, then the data."""
+    """This function checks that a bare id or a mapping fetches the structure once, then the data."""
     client.data("DSD_STES@DF_CLI", CLI_KEY)
     frame = client.data(
         "DSD_STES@DF_CLI",
@@ -212,7 +212,7 @@ def test_data_bare_id_and_mapping(client: OECD, fake: FakeOecd) -> None:
 
 
 def test_data_pinned_version_and_counts(client: OECD, fake: FakeOecd) -> None:
-    """A pinned version goes into the path; counts become parameters."""
+    """This function checks that a pinned version goes into the path and counts become parameters."""
     fake.data[f"data/{CLI},4.1/{CLI_KEY}"] = "cli_monthly.csv"
     client.data(
         f"{CLI},4.1", CLI_KEY, end="2026", first_n=cast("int", np.int64(2)), last_n=3
@@ -229,7 +229,7 @@ def test_data_pinned_version_and_counts(client: OECD, fake: FakeOecd) -> None:
 
 
 def test_data_all_series(client: OECD, fake: FakeOecd) -> None:
-    """No key asks for 'all'; nothing matching is an empty frame."""
+    """This function checks that no key asks for 'all' and nothing matching is an empty frame."""
     assert client.data(CLI).empty
     assert fake.data_calls()[-1][0] == f"data/{CLI},/all"
     assert client.data(CLI, "XXX.M.LI...AA...H", tidy=True).empty
@@ -237,7 +237,7 @@ def test_data_all_series(client: OECD, fake: FakeOecd) -> None:
 
 
 def test_data_argument_errors(client: OECD) -> None:
-    """Bad bounds, counts and shapes are refused before any request."""
+    """This function checks that bad bounds, counts and shapes are refused before any request."""
     with pytest.raises(ValueError, match="is after end"):
         client.data(CLI, CLI_KEY, start="2025-02", end="2025-01")
     with pytest.raises(ValueError, match="first_n must be a positive whole number"):
@@ -251,7 +251,7 @@ def test_data_argument_errors(client: OECD) -> None:
 
 
 def test_restricted_counts_are_refused(client: OECD, fake: FakeOecd) -> None:
-    """first_n/last_n on a dataflow the OECD restricts never reach the service."""
+    """This function checks that first_n/last_n on a dataflow the OECD restricts never reach the service."""
     flow = "OECD.SDD.TPS,DSD_BATIS@DF_BATIS"
     assert flow in RESTRICTED_N_OBSERVATIONS
     with pytest.raises(ValueError, match=r"blocks first_n/last_n for OECD\.SDD\.TPS"):
@@ -261,7 +261,7 @@ def test_restricted_counts_are_refused(client: OECD, fake: FakeOecd) -> None:
 
 
 def test_mixed_frequencies_units_and_codes(client: OECD) -> None:
-    """Quarters and years; a quoted label with a comma; NA is a code."""
+    """This function checks that quarters and years, a quoted label with a comma and NA as a code are read."""
     frame = client.data(CLI, "USA.Q+A.LI...AA...H")
     assert frame["key"].tolist() == [
         "NA.A.LI.PC._Z.AA.IX._Z.H",
@@ -287,7 +287,7 @@ def test_mixed_frequencies_units_and_codes(client: OECD) -> None:
 
 
 def test_wide_and_tidy(client: OECD) -> None:
-    """Wide: one column per key; tidy: the shared long shape."""
+    """This function checks that wide gives one column per key and tidy the shared long shape."""
     wide = client.data(CLI, CLI_KEY, wide=True)
     assert wide.columns.tolist() == [
         "date",
@@ -302,7 +302,7 @@ def test_wide_and_tidy(client: OECD) -> None:
 
 
 def test_polars_output(client: OECD) -> None:
-    """as_polars returns a polars frame."""
+    """This function checks that as_polars returns a polars frame."""
     frame = client.data(CLI, CLI_KEY, tidy=True, as_polars=True)
     assert isinstance(frame, pl.DataFrame)
     assert frame.height == 10
@@ -311,7 +311,7 @@ def test_polars_output(client: OECD) -> None:
 def test_polars_missing_gives_hint(
     client: OECD, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Without polars, the error names the extra."""
+    """This function checks that without polars the error names the extra."""
     real_import = builtins.__import__
 
     def fake_import(name: str, *args: Any, **kwargs: Any) -> Any:
@@ -325,7 +325,7 @@ def test_polars_missing_gives_hint(
 
 
 def test_request_decodes_utf8_and_never_caches() -> None:
-    """Answers are decoded as UTF-8 (BOM dropped); a repeat goes out again."""
+    """This function checks that answers are decoded as UTF-8 (BOM dropped) and a repeat goes out again."""
     body = "﻿STRUCTURE,X\nDATAFLOW,Türkiye\n"
     session = FakeSession(FakeResponse(200, body), FakeResponse(200, body))
     oecd = session_client(session)
@@ -340,7 +340,7 @@ def test_request_decodes_utf8_and_never_caches() -> None:
 
 
 def test_no_records_is_empty() -> None:
-    """A 404 NoRecordsFound is empty with missing_ok, an error without."""
+    """This function checks that a 404 NoRecordsFound is empty with missing_ok, an error without."""
     nothing = load_fixture("no_records.txt")
     session = FakeSession(FakeResponse(404, nothing), FakeResponse(404, nothing))
     oecd = session_client(session)
@@ -350,7 +350,7 @@ def test_no_records_is_empty() -> None:
 
 
 def test_http_errors_are_short() -> None:
-    """Error answers become one short line, with advice where it helps."""
+    """This function checks that error answers become one short line, with advice where it helps."""
     session = FakeSession(
         FakeResponse(404, load_fixture("no_dataflow.txt")),
         FakeResponse(403, load_fixture("not_enough_keys.txt")),
@@ -382,7 +382,7 @@ def test_http_errors_are_short() -> None:
     ],
 )
 def test_bot_challenge_is_a_clear_error(response: FakeResponse) -> None:
-    """A bot challenge is raised at once, never retried or passed."""
+    """This function checks that a bot challenge is raised at once, never retried or passed."""
     session = FakeSession(response)
     oecd = session_client(session, max_retries=0)
     with pytest.raises(BotChallengeError, match="does not try to pass it"):
@@ -391,13 +391,13 @@ def test_bot_challenge_is_a_clear_error(response: FakeResponse) -> None:
 
 
 def test_a_plain_403_is_not_a_challenge() -> None:
-    """The service's own 403 (wrong number of key values) is a normal error."""
+    """This function checks that the service's own 403 (wrong number of key values) is a normal error."""
     resp = FakeResponse(403, load_fixture("not_enough_keys.txt"))
     assert not client_module._is_challenge(cast("requests.Response", resp))
 
 
 def test_server_errors_are_retried_but_429_is_not(sleeps: list[float]) -> None:
-    """A 503 is retried (each attempt throttled); a 429 is raised at once."""
+    """This function checks that a 503 is retried (each attempt throttled) and a 429 is raised at once."""
     session = FakeSession(FakeResponse(503, "busy"), FakeResponse(200, "ok"))
     assert session_client(session, max_retries=2)._request("data/X/Y") == "ok"
     assert len(session.calls) == 2
@@ -408,7 +408,7 @@ def test_server_errors_are_retried_but_429_is_not(sleeps: list[float]) -> None:
 
 
 def test_rate_limit_default_and_ceiling() -> None:
-    """60 an hour by default; slower is kept, faster raises."""
+    """This function checks that the default is 60 an hour, a slower rate is kept and a faster one raises."""
     assert RATE_LIMIT.per_hour == 60
     assert RATE_LIMIT.interval == pytest.approx(60.0)
     assert "Api-best-practices" in RATE_LIMIT.source
@@ -420,12 +420,12 @@ def test_rate_limit_default_and_ceiling() -> None:
 
 @pytest.mark.parametrize("rate", [None, 0])
 def test_rate_limit_cannot_be_disabled(rate: float | None) -> None:
-    """``None`` and ``0`` mean the limit's rate, not "no throttle"."""
+    """This function checks that ``None`` and ``0`` mean the limit's rate, not "no throttle"."""
     assert OECD(requests_per_second=rate)._throttle.interval == pytest.approx(60.0)
 
 
 def test_every_request_waits_on_shared_throttle(sleeps: list[float]) -> None:
-    """Every request, structure or data, waits; clients share one budget."""
+    """This function checks that every request, structure or data, waits and clients share one budget."""
     first = FakeSession(FakeResponse(200, "a"))
     second = FakeSession(FakeResponse(200, "b"), FakeResponse(200, "c"))
     assert session_client(first)._request("dataflow/all") == "a"
@@ -438,7 +438,7 @@ def test_every_request_waits_on_shared_throttle(sleeps: list[float]) -> None:
 
 
 def test_default_session() -> None:
-    """The default client sends the package User-Agent and names itself."""
+    """This function checks that the default client sends the package User-Agent and names itself."""
     oecd = OECD()
     assert "pyoecd-client" in str(oecd.session.headers["User-Agent"])
     assert repr(oecd) == "OECD(timeout=120.0)"
@@ -446,7 +446,7 @@ def test_default_session() -> None:
 
 
 def test_callers_session_keeps_its_user_agent() -> None:
-    """A caller's own User-Agent is kept; requests' stock one is replaced."""
+    """This function checks that a caller's own User-Agent is kept and requests' stock one is replaced."""
     custom = WrapkitSession(WrapkitResponse(text="a"))
     custom.headers["User-Agent"] = "custom/1.0"
     OECD(session=custom)._request("dataflow/all")
@@ -457,7 +457,7 @@ def test_callers_session_keeps_its_user_agent() -> None:
 
 
 def test_close_and_context_manager(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The client closes a session it made, never a caller's."""
+    """This function checks that the client closes a session it made, never a caller's."""
     closed: list[bool] = []
     with OECD() as oecd:
         monkeypatch.setattr(oecd.session, "close", lambda: closed.append(True))
@@ -469,7 +469,7 @@ def test_close_and_context_manager(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_transport_error_is_raised_as_its_type() -> None:
-    """A dropped connection, once retries are spent, keeps its requests type."""
+    """This function checks that a dropped connection, once retries are spent, keeps its requests type."""
     session = WrapkitSession(requests.ConnectionError("down"))
     with pytest.raises(requests.ConnectionError, match="down"):
         OECD(session=session, max_retries=0)._request("data/X/Y")
@@ -479,7 +479,7 @@ def test_transport_error_is_raised_as_its_type() -> None:
 # Writers and incremental updates
 # --------------------------------------------------------------------------- #
 def test_writers(client: OECD, tmp_path: Path) -> None:
-    """CSV, Excel, Parquet and JSON."""
+    """This function checks that the CSV, Excel, Parquet and JSON writers work."""
     assert client.to_csv(tmp_path / "a.csv", CLI, CLI_KEY).exists()
     assert client.to_excel(tmp_path / "a.xlsx", CLI, CLI_KEY, tidy=True).exists()
     assert client.to_parquet(tmp_path / "a.parquet", CLI, CLI_KEY, wide=True).exists()
@@ -489,7 +489,7 @@ def test_writers(client: OECD, tmp_path: Path) -> None:
 
 
 def test_new_observations(client: OECD, fake: FakeOecd, tmp_path: Path) -> None:
-    """Only new and revised rows come back."""
+    """This function checks that only new and revised rows come back."""
     prior = client.data(CLI, CLI_KEY)
     assert client.new_observations(prior, CLI, CLI_KEY).empty
     fake.revised = True
@@ -505,7 +505,7 @@ def test_new_observations(client: OECD, fake: FakeOecd, tmp_path: Path) -> None:
 
 
 def test_update_csv_lookback(client: OECD, fake: FakeOecd, tmp_path: Path) -> None:
-    """Create, then re-fetch a look-back window and upsert."""
+    """This function checks that update_csv creates the file, then re-fetches a look-back window and upserts."""
     path = tmp_path / "cli.csv"
     first = client.update_csv(path, CLI, CLI_KEY, start="2026-01")
     assert len(first) == 10
@@ -526,7 +526,7 @@ def test_update_csv_lookback(client: OECD, fake: FakeOecd, tmp_path: Path) -> No
 
 
 def test_update_csv_tidy_and_errors(client: OECD, tmp_path: Path) -> None:
-    """Tidy extracts; shape mismatches; empty answers; bad look-backs."""
+    """This function checks that update_csv handles tidy extracts, shape mismatches, empty answers and bad look-backs."""
     path = tmp_path / "tidy.csv"
     assert len(client.update_csv(path, CLI, CLI_KEY, tidy=True)) == 10
     assert client.update_csv(path, CLI, CLI_KEY, tidy=True).empty

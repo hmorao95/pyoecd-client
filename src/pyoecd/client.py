@@ -1,5 +1,5 @@
 """
-Client and helpers for the OECD Data Explorer API (SDMX REST).
+This module provides the client and helpers for the OECD Data Explorer API (SDMX REST).
 
 The OECD publishes its statistics (national accounts, prices, labour,
 leading indicators, trade, education, health, tax and some 1,500 other
@@ -40,56 +40,72 @@ Example:
     >>> oecd.last_updated("DSD_STES@DF_CLI")
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import numbers  # Accepts numpy integers where ints are.
-from collections.abc import Mapping  # Keys and code lists.
-from pathlib import Path  # Cross-platform paths for the outputs.
-from typing import TYPE_CHECKING, Any, Literal, overload, override
+import numbers  # For accepting numpy integers as counts
+from collections.abc import Mapping  # For key values given as a mapping
+from pathlib import Path  # For the output paths
+from typing import (
+    TYPE_CHECKING,  # For imports needed only by the type checker
+    Any,  # For loose argument and value types
+    Literal,  # For the as_polars overload flags
+    overload,  # For the pandas and polars signatures of data
+    override,  # For marking the BaseClient hook
+)
 
-import pandas as pd  # The tabular data type returned throughout.
+import pandas as pd  # For the data frames returned
 
 # Shared plumbing of the wrappers (client base, retries, frames, CLI).
-from wrapkit.client import BaseClient
-from wrapkit.frames import as_polars as _to_polars
-from wrapkit.http import RateLimit, RetryPolicy
-from wrapkit.incremental import read_existing, select_new
-from wrapkit.io import write_frame
-from wrapkit.log import package_logger
+from wrapkit.client import BaseClient  # For the shared HTTP client base
+from wrapkit.frames import as_polars as _to_polars  # For the polars conversion
+from wrapkit.http import RateLimit, RetryPolicy  # For the rate limit and retry rules
+from wrapkit.incremental import read_existing, select_new  # For new observations
+from wrapkit.io import write_frame  # For writing extracts to files
+from wrapkit.log import package_logger  # For the package's logger
 
-from pyoecd.exceptions import BotChallengeError, OECDError
-from pyoecd.frames import _to_tidy, _to_wide, _typed
+from pyoecd.exceptions import BotChallengeError, OECDError  # For the service's errors
+from pyoecd.frames import _to_tidy, _to_wide, _typed  # For building the returned frames
 from pyoecd.incremental import (
-    _apply_update,
-    _checked,
-    _key_value,
-    _lookback_start,
-    _no_wide,
-    _numeric,
+    _apply_update,  # For merging into the stored CSV
+    _checked,  # For checking the stored extract's shape
+    _key_value,  # For the key and compared columns
+    _lookback_start,  # For where the look-back window starts
+    _no_wide,  # For refusing the wide shape
+    _numeric,  # For the value columns read as numbers
 )
-from pyoecd.keys import _Flow, _flow, _key_text, _restricted, build_key
-from pyoecd.periods import _bound, _period_after, parse_period
+from pyoecd.keys import (
+    _Flow,  # For dataflow references
+    _flow,  # For parsing a dataflow reference
+    _key_text,  # For checking a key string
+    _restricted,  # For dataflows that block first_n/last_n
+    build_key,  # For building a key from values
+)
+from pyoecd.periods import (
+    _bound,  # For checking start and end bounds
+    _period_after,  # For the day after the end period
+    parse_period,  # For the first day of the start period
+)
 from pyoecd.structure import (
-    _actual_constraints,
-    _availability,
-    _check_codes,
-    _concept_name,
-    _find_component,
-    _parse_dataflows,
-    _parse_structure,
-    _xml,
+    _actual_constraints,  # For the actual content constraints
+    _availability,  # For reading a constraint's availability
+    _check_codes,  # For checking a key's codes
+    _concept_name,  # For a dimension's concept name
+    _find_component,  # For finding a dimension by id
+    _parse_dataflows,  # For reading the dataflow list
+    _parse_structure,  # For reading a structure message
+    _xml,  # For parsing XML answers
 )
 
 if TYPE_CHECKING:
-    import datetime as dt
-    from collections.abc import Sequence
+    import datetime as dt  # For date bounds in annotations
+    from collections.abc import Sequence  # For the query parameters in annotations
 
-    import polars as pl
-    import requests  # HTTP client for the OECD web service.
-    from wrapkit.io import FrameFormat
+    import polars as pl  # For the polars return type
+    import requests  # For the session and response types
+    from wrapkit.io import FrameFormat  # For the output format type
 
-    from pyoecd.keys import KeySpec
-    from pyoecd.structure import Availability, _Structure
+    from pyoecd.keys import KeySpec  # For the key argument type
+    from pyoecd.structure import Availability, _Structure  # For the structure types
 
 # Package name, also the logger name.
 _PACKAGE = "pyoecd"
@@ -141,7 +157,7 @@ _log = package_logger(_PACKAGE)
 
 def _error_text(resp: requests.Response) -> str:
     """
-    Extract a short error message from an OECD error answer.
+    This function extracts a short error message from an OECD error answer.
 
     The service answers errors in plain text (``NoRecordsFound``, ``Not
     enough key values in query, expecting 9 got 3``).
@@ -158,7 +174,7 @@ def _error_text(resp: requests.Response) -> str:
 
 def _is_challenge(resp: requests.Response) -> bool:
     """
-    Tell whether an answer is the content-delivery network's bot challenge.
+    This function tells whether an answer is the content-delivery network's bot challenge.
 
     Args:
         resp (requests.Response): An answer.
@@ -179,7 +195,7 @@ def _is_challenge(resp: requests.Response) -> bool:
 # --------------------------------------------------------------------------- #
 class OECD(BaseClient):
     """
-    Client for the OECD Data Explorer API.
+    This class is the client for the OECD Data Explorer API.
 
     One instance lists dataflows, describes their dimensions and codes, builds
     series keys and pulls data into typed DataFrames. Network access and
@@ -228,7 +244,7 @@ class OECD(BaseClient):
         session: requests.Session | None = None,
     ) -> None:
         """
-        Initialise the client; performs no network access.
+        This method initialises the client; it performs no network access.
 
         Args:
             timeout (float): Per-request timeout in seconds.
@@ -261,7 +277,7 @@ class OECD(BaseClient):
     @override
     def _check(self, resp: requests.Response, label: str) -> None:
         """
-        Turn a bot challenge or an HTTP error into an exception.
+        This method turns a bot challenge or an HTTP error into an exception.
 
         A 404 ``NoRecordsFound`` means the query matched nothing; it is left
         to :meth:`_request`, which answers ``""`` for it when asked to.
@@ -307,7 +323,7 @@ class OECD(BaseClient):
         missing_ok: bool = False,
     ) -> str:
         """
-        Perform one GET below :data:`BASE_URL` and return the body as text.
+        This method performs one GET below :data:`BASE_URL` and returns the body as text.
 
         Waits its turn under :data:`RATE_LIMIT`, calls the service (retrying
         5xx answers and dropped connections) and turns an HTTP error into a
@@ -342,7 +358,7 @@ class OECD(BaseClient):
     # ------------------------------------------------------------------ #
     def dataflows(self, search: str | None = None) -> pd.DataFrame:
         """
-        List the dataflows of the OECD Data Explorer.
+        This method lists the dataflows of the OECD Data Explorer.
 
         The list (about 1,500 dataflows) is fetched once per client.
 
@@ -367,7 +383,7 @@ class OECD(BaseClient):
 
     def _structure(self, flow: str | _Flow) -> _Structure:
         """
-        Fetch (once per client) a dataflow's structure with its references.
+        This method fetches (once per client) a dataflow's structure with its references.
 
         One request brings the data structure, the concept names, the code
         lists and the "actual" content constraint (the codes with data). A
@@ -393,7 +409,7 @@ class OECD(BaseClient):
 
     def dimensions(self, flow: str) -> pd.DataFrame:
         """
-        Describe a dataflow's key: its dimensions in order.
+        This method describes a dataflow's key: its dimensions in order.
 
         Args:
             flow (str): The dataflow, ``DSD_STES@DF_CLI`` or
@@ -434,7 +450,7 @@ class OECD(BaseClient):
         with_data: bool = True,
     ) -> pd.DataFrame:
         """
-        List the codes of a dimension (or a coded attribute such as ``UNIT_MULT``).
+        This method lists the codes of a dimension (or a coded attribute such as ``UNIT_MULT``).
 
         Args:
             flow (str): The dataflow.
@@ -471,7 +487,7 @@ class OECD(BaseClient):
 
     def build_key(self, flow: str, values: Mapping[str, Any] | None = None) -> str:
         """
-        Build a series key for a dataflow from dimension values.
+        This method builds a series key for a dataflow from dimension values.
 
         Reads the dimension order from the dataflow's structure (one request,
         then remembered) and checks every code against the dimension's code
@@ -493,7 +509,7 @@ class OECD(BaseClient):
 
     def _target(self, flow: str, key: KeySpec) -> tuple[_Flow, str]:
         """
-        Resolve a dataflow and a key argument.
+        This method resolves a dataflow and a key argument.
 
         The structure is fetched only when it is needed: for a bare dataflow
         id (to learn its agency) or a mapping of dimension values.
@@ -519,7 +535,7 @@ class OECD(BaseClient):
     # ------------------------------------------------------------------ #
     def availability(self, flow: str) -> Availability:
         """
-        Ask when a dataflow was last updated, and what it holds.
+        This method asks when a dataflow was last updated, and what it holds.
 
         One small request (the dataflow's "actual" content constraint, a few
         kilobytes), never remembered. The OECD recommends it to decide
@@ -548,7 +564,7 @@ class OECD(BaseClient):
 
     def last_updated(self, flow: str) -> pd.Timestamp | None:
         """
-        Return when a dataflow's data last changed.
+        This method returns when a dataflow's data last changed.
 
         Compare it with the time of your last download and skip the download
         when nothing changed (see :meth:`availability`).
@@ -577,7 +593,7 @@ class OECD(BaseClient):
         labels: bool = True,
     ) -> pd.DataFrame:
         """
-        Run one data query and return the typed long frame.
+        This method runs one data query and returns the typed long frame.
 
         Args:
             flow (str): The dataflow.
@@ -673,7 +689,7 @@ class OECD(BaseClient):
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch data of a dataflow into a DataFrame.
+        This method fetches data of a dataflow into a DataFrame.
 
         The default (long) frame has one row per series and observation:
         ``key`` (the dimension codes joined by dots, ``USA.M.LI.IX._Z.AA.IX._Z.H``),
@@ -745,7 +761,7 @@ class OECD(BaseClient):
         self, flow: str, key: KeySpec, kwargs: Mapping[str, Any]
     ) -> pd.DataFrame:
         """
-        Run :meth:`data` for a pandas result, ignoring ``as_polars``.
+        This method runs :meth:`data` for a pandas result, ignoring ``as_polars``.
 
         Args:
             flow (str): The dataflow.
@@ -770,7 +786,7 @@ class OECD(BaseClient):
         kwargs: Mapping[str, Any],
     ) -> Path:
         """
-        Fetch with :meth:`data` and write the result.
+        This method fetches with :meth:`data` and writes the result.
 
         Args:
             path (str | Path): Destination.
@@ -791,7 +807,7 @@ class OECD(BaseClient):
         self, path: str | Path, flow: str, key: KeySpec = None, **kwargs: Any
     ) -> Path:
         """
-        Fetch with :meth:`data` and write a CSV.
+        This method fetches with :meth:`data` and writes a CSV.
 
         Args:
             path (str | Path): Destination ``.csv`` path.
@@ -808,7 +824,7 @@ class OECD(BaseClient):
         self, path: str | Path, flow: str, key: KeySpec = None, **kwargs: Any
     ) -> Path:
         """
-        Fetch with :meth:`data` and write an Excel workbook (sheet ``data``).
+        This method fetches with :meth:`data` and writes an Excel workbook (sheet ``data``).
 
         Args:
             path (str | Path): Destination ``.xlsx`` path.
@@ -825,7 +841,7 @@ class OECD(BaseClient):
         self, path: str | Path, flow: str, key: KeySpec = None, **kwargs: Any
     ) -> Path:
         """
-        Fetch with :meth:`data` and write a Parquet file.
+        This method fetches with :meth:`data` and writes a Parquet file.
 
         Args:
             path (str | Path): Destination ``.parquet`` path.
@@ -842,7 +858,7 @@ class OECD(BaseClient):
         self, path: str | Path, flow: str, key: KeySpec = None, **kwargs: Any
     ) -> Path:
         """
-        Fetch with :meth:`data` and write JSON records (ISO dates).
+        This method fetches with :meth:`data` and writes JSON records (ISO dates).
 
         Args:
             path (str | Path): Destination ``.json`` path.
@@ -868,7 +884,7 @@ class OECD(BaseClient):
         **kwargs: Any,
     ) -> pd.DataFrame:
         """
-        Fetch only the observations missing from an already-extracted set.
+        This method fetches only the observations missing from an already-extracted set.
 
         The file-free building block behind :meth:`update_csv`: it fetches with
         :meth:`data` and returns the rows whose key (series key and date; in
@@ -918,7 +934,7 @@ class OECD(BaseClient):
         **kwargs: Any,
     ) -> pd.DataFrame:
         """
-        Incrementally update a CSV with new and revised observations.
+        This method updates a CSV incrementally with new and revised observations.
 
         On the first run the full extract is written. Later runs re-fetch a
         look-back window: from ``lookback_days`` (730 by default) before the
@@ -966,7 +982,7 @@ class OECD(BaseClient):
 
 def _count(value: int | None, name: str) -> str | None:
     """
-    Check an observation count.
+    This function checks an observation count.
 
     Args:
         value (int | None): The count.

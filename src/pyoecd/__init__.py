@@ -1,5 +1,5 @@
 """
-Public package interface for :mod:`pyoecd`.
+This module is the public package interface for :mod:`pyoecd`.
 
 This package wraps the OECD Data Explorer API, the OECD's SDMX REST web
 service: national accounts, prices, labour, leading indicators, trade,
@@ -27,14 +27,22 @@ Exports:
     main: Entry point for the ``python-fire`` command-line interface.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from pyoecd.cli import main
-from pyoecd.client import BASE_URL, OECD, RATE_LIMIT
-from pyoecd.exceptions import BotChallengeError, OECDError, RateLimitError
-from pyoecd.keys import RESTRICTED_N_OBSERVATIONS, KeySpec, build_key
-from pyoecd.periods import parse_period
-from pyoecd.structure import Availability
+from pyoecd.cli import main  # For re-exporting the CLI entry point
+from pyoecd.client import BASE_URL, OECD, RATE_LIMIT  # For the client, URL and limit
+from pyoecd.exceptions import (
+    BotChallengeError,  # For re-exporting the bot challenge error
+    OECDError,  # For re-exporting the service error
+    RateLimitError,  # For re-exporting the too-fast throttle error
+)
+from pyoecd.keys import (
+    RESTRICTED_N_OBSERVATIONS,  # For re-exporting the restricted dataflows
+    KeySpec,  # For re-exporting the key argument type
+    build_key,  # For re-exporting the key builder
+)
+from pyoecd.periods import parse_period  # For re-exporting the period parser
+from pyoecd.structure import Availability  # For re-exporting the availability record
 
 __version__ = "0.2.0"
 

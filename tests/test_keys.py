@@ -1,19 +1,19 @@
-"""Tests for pyoecd.keys: dataflow references and keys."""
+"""This module tests pyoecd.keys: dataflow references and keys."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import numpy as np
-import pytest
+import numpy as np  # For a numpy integer value
+import pytest  # For raises checks
 
-from fakes import CLI, DIMS
-from pyoecd import build_key, keys
+from fakes import CLI, DIMS  # For the dataflow id and dimensions
+from pyoecd import build_key, keys  # For the key helpers under test
 
 
 # --------------------------------------------------------------------------- #
 # Dataflows and keys
 # --------------------------------------------------------------------------- #
 def test_flow_references() -> None:
-    """Bare ids, AGENCY,ID and AGENCY,ID,VERSION; case is kept."""
+    """This function checks that bare ids, AGENCY,ID and AGENCY,ID,VERSION parse and case is kept."""
     assert keys._flow("DSD_STES@DF_CLI") == keys._Flow(None, "DSD_STES@DF_CLI", None)
     bare = keys._flow(" OECD.SDD.STES , DSD_STES@DF_CLI ")
     assert bare == keys._Flow("OECD.SDD.STES", "DSD_STES@DF_CLI", None)
@@ -30,7 +30,7 @@ def test_flow_references() -> None:
 
 
 def test_build_key() -> None:
-    """Keys follow the dimension order; missing dimensions are wildcards."""
+    """This function checks that keys follow the dimension order and missing dimensions are wildcards."""
     assert build_key(DIMS, {"ref_area": ["USA", "DEU"], "Measure": "LI"}) == (
         "USA+DEU..LI......"
     )
@@ -42,7 +42,7 @@ def test_build_key() -> None:
 
 
 def test_key_text() -> None:
-    """Key strings lose blanks; empty or 'all' means every series."""
+    """This function checks that key strings lose blanks and empty or 'all' means every series."""
     assert keys._key_text(" USA.M.LI ") == "USA.M.LI"
     assert keys._key_text("") == "all"
     assert keys._key_text("ALL") == "all"

@@ -1,5 +1,5 @@
 """
-Command-line interface for :mod:`pyoecd`, built with python-fire.
+This module provides the command-line interface for :mod:`pyoecd`, built with python-fire.
 
 The ``pyoecd-client`` console script and ``python -m pyoecd`` both run
 :func:`cli`, which calls :func:`main`; each method of :class:`_Cli` is a
@@ -11,26 +11,35 @@ Command line:
     pyoecd-client update-csv cli.csv DSD_STES@DF_CLI USA.M.LI...AA...H --tidy
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io
-import sys
-from typing import TYPE_CHECKING
+import io  # For spotting text streams to reconfigure
+import sys  # For the standard streams
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import requests  # HTTP client for the OECD web service.
+import requests  # For the HTTP errors the CLI reports
 
 # Shared plumbing of the wrappers (logging, retries, frames, CLI).
-from wrapkit.cli import as_text, resolve_out, run, set_parse_fns
-from wrapkit.io import write_frame
-from wrapkit.log import configure_logging
+from wrapkit.cli import (
+    as_text,  # For passing Fire values on as text
+    resolve_out,  # For sending bare file names to outputs/
+    run,  # For running the Fire CLI with one-line errors
+    set_parse_fns,  # For keeping raw arguments as text
+)
+from wrapkit.io import write_frame  # For writing a result to a file
+from wrapkit.log import configure_logging  # For the CLI's console and file logging
 
-from pyoecd.client import _LOOKBACK_DAYS, OECD, _log
-from pyoecd.frames import _main_columns
+from pyoecd.client import (
+    _LOOKBACK_DAYS,  # For the default look-back window
+    OECD,  # For the client the commands use
+    _log,  # For the package's logger
+)
+from pyoecd.frames import _main_columns  # For the columns printed for a long frame
 
 if TYPE_CHECKING:
-    import pandas as pd
+    import pandas as pd  # For the frame and timestamp types
 
-    from pyoecd.structure import Availability
+    from pyoecd.structure import Availability  # For the availability record type
 
 # Marks the handlers the CLI installs, so reconfiguring replaces them.
 _CLI_HANDLER_FLAG = "_pyoecd_cli_handler"
@@ -59,7 +68,7 @@ _RAW_TEXT_ARGS = (
 
 def _dims(value: str | None) -> dict[str, str] | None:
     """
-    Parse the CLI's ``--dims`` argument.
+    This function parses the CLI's ``--dims`` argument.
 
     Args:
         value (str | None): ``REF_AREA=USA+DEU;MEASURE=LI``.
@@ -86,7 +95,7 @@ def _dims(value: str | None) -> dict[str, str] | None:
 
 def _availability_text(avail: Availability) -> str:
     """
-    Render an :class:`Availability` for the CLI.
+    This function renders an :class:`Availability` for the CLI.
 
     Args:
         avail (Availability): The availability.
@@ -97,7 +106,7 @@ def _availability_text(avail: Availability) -> str:
 
     def day(stamp: pd.Timestamp | None) -> str:
         """
-        Format a period bound.
+        This function formats a period bound.
 
         Args:
             stamp (pd.Timestamp | None): The bound.
@@ -122,7 +131,7 @@ def _availability_text(avail: Availability) -> str:
 
 class _Cli:
     """
-    Command-line facade over :class:`OECD`, exposed through python-fire.
+    This class is the command-line facade over :class:`OECD`, exposed through python-fire.
 
     Each method becomes a subcommand. Tables are returned as text; with
     ``--out`` the result is written instead (the suffix picks CSV, Excel,
@@ -135,7 +144,7 @@ class _Cli:
 
     def __init__(self, log_level: str = "WARNING", log_file: str | None = None) -> None:
         """
-        Set up CLI logging and a default :class:`OECD` client.
+        This method sets up CLI logging and a default :class:`OECD` client.
 
         Tests replace ``OECD`` with a client fed by a fake service.
 
@@ -157,7 +166,7 @@ class _Cli:
     @staticmethod
     def _show(frame: pd.DataFrame, out: str | None, *, long: bool = False) -> str:
         """
-        Render a frame as text, or write it to ``out``.
+        This method renders a frame as text, or writes it to ``out``.
 
         Args:
             frame (pd.DataFrame): The result.
@@ -179,7 +188,7 @@ class _Cli:
 
     def dataflows(self, search: str | None = None, out: str | None = None) -> str:
         """
-        List the OECD's dataflows.
+        This method lists the OECD's dataflows.
 
         Args:
             search (str | None): Text to look for in the agency, id or name.
@@ -192,7 +201,7 @@ class _Cli:
 
     def dimensions(self, flow: str) -> str:
         """
-        Describe a dataflow's key dimensions.
+        This method describes a dataflow's key dimensions.
 
         Args:
             flow (str): The dataflow.
@@ -212,7 +221,7 @@ class _Cli:
         all_codes: bool = False,
     ) -> str:
         """
-        List the codes of a dimension or coded attribute.
+        This method lists the codes of a dimension or coded attribute.
 
         Args:
             flow (str): The dataflow.
@@ -230,7 +239,7 @@ class _Cli:
 
     def build_key(self, flow: str, dims: str | None = None) -> str:
         """
-        Build a series key from dimension values.
+        This method builds a series key from dimension values.
 
         Args:
             flow (str): The dataflow.
@@ -243,7 +252,7 @@ class _Cli:
 
     def availability(self, flow: str) -> str:
         """
-        Show when a dataflow was last updated and what it holds.
+        This method shows when a dataflow was last updated and what it holds.
 
         Args:
             flow (str): The dataflow.
@@ -255,7 +264,7 @@ class _Cli:
 
     def last_updated(self, flow: str) -> str:
         """
-        Show when a dataflow's data last changed.
+        This method shows when a dataflow's data last changed.
 
         Args:
             flow (str): The dataflow.
@@ -282,7 +291,7 @@ class _Cli:
         no_labels: bool = False,
     ) -> str:
         """
-        Fetch data and print them or write them to ``out``.
+        This method fetches data and prints them or writes them to ``out``.
 
         Args:
             flow (str): The dataflow.
@@ -322,7 +331,7 @@ class _Cli:
         no_labels: bool = False,
     ) -> str:
         """
-        Incrementally update a CSV and report the row count.
+        This method updates a CSV incrementally and reports the row count.
 
         Args:
             path (str): CSV to create or update; a bare name goes to ``outputs/``.
@@ -355,7 +364,7 @@ set_parse_fns(_Cli, dict.fromkeys(_RAW_TEXT_ARGS, str))
 
 def main() -> None:
     """
-    Run the Fire-generated command-line interface.
+    This function runs the Fire-generated command-line interface.
 
     An expected error (bad key, period or argument type, unknown dimension,
     missing output folder, HTTP failure, bot challenge) prints a concise
@@ -379,7 +388,7 @@ def main() -> None:
 
 def _utf8_pipes() -> None:
     """
-    Write UTF-8 to stdout and stderr when they are pipes or files.
+    This function writes UTF-8 to stdout and stderr when they are pipes or files.
 
     On Windows, Python writes to a pipe or a file in the ANSI code page
     (cp1252), so text outside it piped to another program or redirected to a
@@ -395,7 +404,7 @@ def _utf8_pipes() -> None:
 
 def cli() -> None:
     """
-    Run the ``pyoecd-client`` console script (and ``python -m pyoecd``).
+    This function runs the ``pyoecd-client`` console script (and ``python -m pyoecd``).
 
     The console-script wrapper passes the entry point's return value to
     ``sys.exit``; this returns ``None``, so a successful command exits 0
