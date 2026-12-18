@@ -1,27 +1,38 @@
 """
-The look-back window and the upsert behind ``update_csv``.
+This module provides the look-back window and the upsert behind ``update_csv``.
 
 No HTTP requests.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import numbers  # Accepts numpy integers where ints are.
-from typing import TYPE_CHECKING, Any
+import numbers  # For checking the look-back days is an integer
+from typing import TYPE_CHECKING, Any  # For type-only imports and loose data arguments
 
-import pandas as pd  # The tabular data type returned throughout.
+import pandas as pd  # For reading the stored CSV and its dates
 
 # Shared plumbing of the wrappers (logging, retries, frames, CLI).
-from wrapkit.incremental import read_existing, select_new, upsert
-from wrapkit.io import write_frame
-from wrapkit.log import package_logger
+from wrapkit.incremental import (
+    read_existing,  # For reading the stored extract
+    select_new,  # For picking new and revised rows
+    upsert,  # For merging fresh rows into the CSV
+)
+from wrapkit.io import write_frame  # For writing the merged CSV
+from wrapkit.log import package_logger  # For the package's logger
 
-from pyoecd.frames import _DATE, _KEY, _LABEL, _PERIOD, _VALUE, _dimension_columns
+from pyoecd.frames import (
+    _DATE,  # For the date column name
+    _KEY,  # For the series key column name
+    _LABEL,  # For the label column suffix
+    _PERIOD,  # For the period column name
+    _VALUE,  # For the value column name
+    _dimension_columns,  # For an extract's dimension columns
+)
 
 if TYPE_CHECKING:
-    import datetime as dt
-    from collections.abc import Mapping, Sequence
-    from pathlib import Path
+    import datetime as dt  # For the look-back start's type
+    from collections.abc import Mapping, Sequence  # For argument types in annotations
+    from pathlib import Path  # For the CSV path in annotations
 
 # The package logger, the same logger as ``client._log``.
 _log = package_logger("pyoecd")
@@ -32,7 +43,7 @@ _TIDY_VALUES = ("value", "unit")
 
 def _lookback_start(path: Path, days: int, *, tidy: bool) -> dt.date | None:
     """
-    Return where a look-back re-fetch of a stored extract starts.
+    This function returns where a look-back re-fetch of a stored extract starts.
 
     Each series' last stored date is found (by ``key`` in the long shape, by
     the dimensions in the tidy one); the earliest of them, less ``days``, is
@@ -71,7 +82,7 @@ def _lookback_start(path: Path, days: int, *, tidy: bool) -> dt.date | None:
 
 def _apply_update(path: Path, fresh: pd.DataFrame, *, tidy: bool) -> pd.DataFrame:
     """
-    Merge fetched rows into a stored CSV extract.
+    This function merges fetched rows into a stored CSV extract.
 
     Args:
         path (Path): The stored CSV (it exists and is not empty).
@@ -101,7 +112,7 @@ def _apply_update(path: Path, fresh: pd.DataFrame, *, tidy: bool) -> pd.DataFram
 
 def _no_wide(kwargs: Mapping[str, Any]) -> None:
     """
-    Refuse the wide shape for incremental updates.
+    This function refuses the wide shape for incremental updates.
 
     Args:
         kwargs (Mapping[str, Any]): The :meth:`OECD.data` arguments.
@@ -116,7 +127,7 @@ def _no_wide(kwargs: Mapping[str, Any]) -> None:
 
 def _key_value(fresh: pd.DataFrame, *, tidy: bool) -> tuple[list[str], list[str]]:
     """
-    Return the key and compared columns of an extract.
+    This function returns the key and compared columns of an extract.
 
     Args:
         fresh (pd.DataFrame): A freshly fetched frame.
@@ -135,7 +146,7 @@ def _key_value(fresh: pd.DataFrame, *, tidy: bool) -> tuple[list[str], list[str]
 
 def _numeric(values: Sequence[str]) -> list[str]:
     """
-    Return the value columns to parse as numbers when reading a stored CSV.
+    This function returns the value columns to parse as numbers when reading a stored CSV.
 
     Args:
         values (Sequence[str]): The compared value columns.
@@ -148,7 +159,7 @@ def _numeric(values: Sequence[str]) -> list[str]:
 
 def _checked(prior: pd.DataFrame, path: str | Path, *, tidy: bool) -> pd.DataFrame:
     """
-    Check that a stored extract has the shape being updated.
+    This function checks that a stored extract has the shape being updated.
 
     Args:
         prior (pd.DataFrame): The stored rows.

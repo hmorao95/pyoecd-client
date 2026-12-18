@@ -1,15 +1,15 @@
-"""Tests for pyoecd.exceptions."""
+"""This module tests pyoecd.exceptions."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from wrapkit import http
+from wrapkit import http  # For wrapkit's RateLimitError
 
-import pyoecd
-from pyoecd import exceptions
+import pyoecd  # For the package's re-exports
+from pyoecd import exceptions  # For the exception classes under test
 
 
 def test_hierarchy() -> None:
-    """The error classes and their re-exports."""
+    """This function checks that the error classes keep their hierarchy and re-exports."""
     assert issubclass(exceptions.OECDError, RuntimeError)
     assert issubclass(exceptions.BotChallengeError, exceptions.OECDError)
     assert exceptions.RateLimitError is http.RateLimitError

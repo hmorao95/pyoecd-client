@@ -1,4 +1,5 @@
-"""Fakes shared by the tests.
+"""
+This module provides fakes shared by the tests.
 
 The tests never touch the network: a small in-memory OECD service answers the
 client with structure messages and SDMX-CSV answers trimmed from the live
@@ -7,14 +8,14 @@ by monkeypatching :meth:`OECD._request` (the single HTTP choke point), or a
 fake ``requests.Session`` is put underneath it.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from pathlib import Path
-from typing import Any, cast
+from pathlib import Path  # For the fixtures folder
+from typing import Any, cast  # For loose fake types and the session cast
 
-import requests
+import requests  # For the session type the client is given
 
-from pyoecd import OECD, OECDError
+from pyoecd import OECD, OECDError  # For the client and its error
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -34,7 +35,7 @@ DIMS = [
 
 
 def load_fixture(name: str) -> str:
-    """Read one fixture as text."""
+    """This function reads one fixture as text."""
     return (FIXTURES / name).read_text("utf-8")
 
 
@@ -42,10 +43,10 @@ def load_fixture(name: str) -> str:
 # A fake OECD service
 # --------------------------------------------------------------------------- #
 class FakeOecd:
-    """An in-memory stand-in for the OECD Data Explorer API."""
+    """This class is an in-memory stand-in for the OECD Data Explorer API."""
 
     def __init__(self) -> None:
-        """Set up the fake."""
+        """This method sets up the fake."""
         self.data: dict[str, str] = {
             f"data/{CLI},/{CLI_KEY}": "cli_monthly.csv",
             f"data/{CLI},/USA.Q+A.LI...AA...H": "cli_mixed.csv",
@@ -54,11 +55,11 @@ class FakeOecd:
         self.calls: list[tuple[str, dict[str, str]]] = []
 
     def data_calls(self) -> list[tuple[str, dict[str, str]]]:
-        """The data requests so far."""
+        """This method returns the data requests so far."""
         return [(p, q) for p, q in self.calls if p.startswith("data/")]
 
     def request(self, path: str, params: Any = (), *, missing_ok: bool = False) -> str:
-        """Answer one request like the service would."""
+        """This method answers one request like the service would."""
         query = dict(params)
         self.calls.append((path, query))
         if path == "dataflow/all":
@@ -87,12 +88,12 @@ class FakeOecd:
 # HTTP layer
 # --------------------------------------------------------------------------- #
 class FakeResponse:
-    """A minimal stand-in for :class:`requests.Response`."""
+    """This class is a minimal stand-in for :class:`requests.Response`."""
 
     def __init__(
         self, status: int, text: str = "", headers: dict[str, str] | None = None
     ) -> None:
-        """Set up the fake."""
+        """This method sets up the fake."""
         self.status_code = status
         self.text = text
         self.content = text.encode("utf-8")
@@ -101,20 +102,20 @@ class FakeResponse:
 
 
 class FakeSession:
-    """Answers GETs from a queue of responses and records the calls."""
+    """This class answers GETs from a queue of responses and records the calls."""
 
     def __init__(self, *responses: FakeResponse) -> None:
-        """Set up the fake."""
+        """This method sets up the fake."""
         self.responses = list(responses)
         self.calls: list[dict[str, Any]] = []
         self.headers: dict[str, str] = {}
 
     def get(self, url: str, **kwargs: Any) -> FakeResponse:
-        """Return the next queued response."""
+        """This method returns the next queued response."""
         self.calls.append({"url": url, **kwargs})
         return self.responses.pop(0)
 
 
 def session_client(session: FakeSession, **kwargs: Any) -> OECD:
-    """Build a client on a fake session (the throttle's sleeps are recorded)."""
+    """This function builds a client on a fake session (the throttle's sleeps are recorded)."""
     return OECD(session=cast("requests.Session", session), **kwargs)

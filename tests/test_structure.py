@@ -1,16 +1,16 @@
-"""Tests for pyoecd.structure: structure messages."""
+"""This module tests pyoecd.structure: structure messages."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import pandas as pd
-import pytest
+import pandas as pd  # For the expected timestamp
+import pytest  # For raises checks
 
-from fakes import load_fixture
-from pyoecd import OECDError, keys, structure
+from fakes import load_fixture  # For the structure fixture
+from pyoecd import OECDError, keys, structure  # For the structure readers under test
 
 
 def test_structure_errors() -> None:
-    """Messages without the dataflow or a data structure are errors."""
+    """This function checks that messages without the dataflow or a data structure are errors."""
     text = load_fixture("structure_cli.xml")
     with pytest.raises(OECDError, match="sent no dataflow OTHER,DSD_STES@DF_CLI"):
         structure._parse_structure(text, keys._Flow("OTHER", "DSD_STES@DF_CLI", None))
@@ -31,7 +31,7 @@ def test_structure_errors() -> None:
 
 
 def test_name_and_concept_fallbacks() -> None:
-    """Names fall back to the first name, then the id; concepts by id."""
+    """This function checks that names fall back to the first name, then the id, and concepts are found by id."""
     com = structure._NS["com"]
     fr = structure._xml(
         f'<x xmlns:c="{com}" id="X"><c:Name xml:lang="fr">Nom</c:Name></x>'

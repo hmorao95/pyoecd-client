@@ -1,27 +1,27 @@
 """
-Build the frames the client returns from SDMX-CSV answers.
+This module builds the frames the client returns from SDMX-CSV answers.
 
 Typed long frames, the tidy and wide shapes and their main columns. No HTTP
 requests.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io  # Reads CSV answers from text.
-import math  # Tells NaN cells apart.
-from itertools import starmap  # Pairs each unit with its multiplier.
-from typing import TYPE_CHECKING
+import io  # For reading CSV answers from text
+import math  # For telling NaN cells apart
+from itertools import starmap  # For pairing each unit with its multiplier
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import pandas as pd  # The tabular data type returned throughout.
+import pandas as pd  # For the frames built
 
 # Shared plumbing of the wrappers (logging, retries, frames, CLI).
-from wrapkit.frames import empty_tidy, tidy_frame
+from wrapkit.frames import empty_tidy, tidy_frame  # For the shared tidy layout
 
-from pyoecd.exceptions import OECDError
-from pyoecd.periods import _period_start
+from pyoecd.exceptions import OECDError  # For a body that is not SDMX-CSV
+from pyoecd.periods import _period_start  # For dating each period label
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Sequence  # For the header row in annotations
 
 # The columns the long frame always has besides the dimensions and attributes.
 _KEY = "key"
@@ -56,7 +56,7 @@ _MAIN_COLUMNS = (_KEY, _PERIOD, _VALUE, "obs_status", "unit_measure", "unit_mult
 # --------------------------------------------------------------------------- #
 def _read_csv(text: str) -> pd.DataFrame:
     """
-    Read an SDMX-CSV 2.0 answer as text, keeping its header as written.
+    This function reads an SDMX-CSV 2.0 answer as text, keeping its header as written.
 
     Only empty cells count as missing: ``NA`` is a code (Namibia).
 
@@ -77,7 +77,7 @@ def _read_csv(text: str) -> pd.DataFrame:
 
 def _columns(header: Sequence[str]) -> tuple[list[str], list[str], bool]:
     """
-    Name the columns of an SDMX-CSV answer.
+    This function names the columns of an SDMX-CSV answer.
 
     ``csvfilewithlabels`` is SDMX-CSV 2.0: after ``STRUCTURE``,
     ``STRUCTURE_ID``, ``STRUCTURE_NAME`` and ``ACTION`` come the components
@@ -127,7 +127,7 @@ def _columns(header: Sequence[str]) -> tuple[list[str], list[str], bool]:
 
 def _typed(text: str) -> tuple[pd.DataFrame, list[str]]:
     """
-    Build the typed long frame from an SDMX-CSV 2.0 answer.
+    This function builds the typed long frame from an SDMX-CSV 2.0 answer.
 
     One row per series and observation: ``key`` (the dimension codes joined
     by dots), each dimension's code and (with labels) its label, the raw
@@ -171,7 +171,7 @@ def _typed(text: str) -> tuple[pd.DataFrame, list[str]]:
 
 def _cell(value: object) -> str:
     """
-    Return a cell as trimmed text, with missing values as ``""``.
+    This function returns a cell as trimmed text, with missing values as ``""``.
 
     Args:
         value (object): A cell (text, NaN, ``pd.NA`` or ``None``).
@@ -190,7 +190,7 @@ def _cell(value: object) -> str:
 
 def _unit_label(unit: object, mult: object) -> object:
     """
-    Combine ``UNIT_MEASURE`` and ``UNIT_MULT`` into the tidy ``unit``.
+    This function combines ``UNIT_MEASURE`` and ``UNIT_MULT`` into the tidy ``unit``.
 
     Args:
         unit (object): The ``UNIT_MEASURE`` code (``USD``, ``IX``) or NaN.
@@ -211,7 +211,7 @@ def _unit_label(unit: object, mult: object) -> object:
 
 def _dimension_columns(frame: pd.DataFrame) -> list[str]:
     """
-    Return a long frame's dimension columns.
+    This function returns a long frame's dimension columns.
 
     They sit between ``key`` and ``time_period``, each code column possibly
     followed by its label column.
@@ -232,7 +232,7 @@ def _dimension_columns(frame: pd.DataFrame) -> list[str]:
 
 def _to_tidy(frame: pd.DataFrame) -> pd.DataFrame:
     """
-    Reshape a long frame to the tidy shape.
+    This function reshapes a long frame to the tidy shape.
 
     Columns ``date``, the key's dimensions (their codes), ``value`` and
     ``unit`` (``UNIT_MEASURE`` with ``UNIT_MULT`` folded in, see
@@ -270,7 +270,7 @@ def _to_tidy(frame: pd.DataFrame) -> pd.DataFrame:
 
 def _to_wide(frame: pd.DataFrame) -> pd.DataFrame:
     """
-    Pivot a long frame to one column per series key.
+    This function pivots a long frame to one column per series key.
 
     Args:
         frame (pd.DataFrame): The typed long frame.
@@ -289,7 +289,7 @@ def _to_wide(frame: pd.DataFrame) -> pd.DataFrame:
 
 def _main_columns(frame: pd.DataFrame) -> list[str]:
     """
-    Pick the columns the CLI prints for a long frame.
+    This function picks the columns the CLI prints for a long frame.
 
     Args:
         frame (pd.DataFrame): A long frame.

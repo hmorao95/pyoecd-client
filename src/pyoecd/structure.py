@@ -1,20 +1,20 @@
 """
-Read SDMX structure messages: dataflows, dimensions, codes and availability.
+This module reads SDMX structure messages: dataflows, dimensions, codes and availability.
 
 No HTTP requests.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
 # Structure messages are XML only; see _xml for why the standard library is safe here.
-import xml.etree.ElementTree as ET  # ruff: ignore[suspicious-xml-etree-import] - safe for this input; see _xml
-from typing import NamedTuple
+import xml.etree.ElementTree as ET  # For parsing the XML  # ruff: ignore[suspicious-xml-etree-import] - safe for this input; see _xml
+from typing import NamedTuple  # For the component and availability records
 
-import pandas as pd  # The tabular data type returned throughout.
+import pandas as pd  # For the update and period timestamps
 
 # Shared plumbing of the wrappers (logging, retries, frames, CLI).
-from pyoecd.exceptions import OECDError
-from pyoecd.keys import _Flow
+from pyoecd.exceptions import OECDError  # For malformed or incomplete messages
+from pyoecd.keys import _Flow  # For the dataflow reference type
 
 # SDMX-ML 2.1 namespaces of the structure messages.
 _NS = {
@@ -29,7 +29,7 @@ _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 # Structure messages
 # --------------------------------------------------------------------------- #
 class _Component(NamedTuple):
-    """A dimension or attribute of a data structure."""
+    """This class is a dimension or attribute of a data structure."""
 
     id: str
     position: int | None
@@ -39,7 +39,7 @@ class _Component(NamedTuple):
 
 class Availability(NamedTuple):
     """
-    What a dataflow holds, from its "actual" content constraint.
+    This class describes what a dataflow holds, from its "actual" content constraint.
 
     Attributes:
         flow (str): The dataflow, ``AGENCY,ID``.
@@ -61,7 +61,7 @@ class Availability(NamedTuple):
 
 
 class _Structure(NamedTuple):
-    """The parts of a dataflow's structure message this package uses."""
+    """This class holds the parts of a dataflow's structure message this package uses."""
 
     flow: _Flow
     name: str
@@ -74,7 +74,7 @@ class _Structure(NamedTuple):
 
 def _xml(text: str) -> ET.Element:
     """
-    Parse a structure message.
+    This function parses a structure message.
 
     The message comes from the OECD over HTTPS. The standard-library parser
     (expat >= 2.4.1, bundled with every supported Python) never resolves
@@ -99,7 +99,7 @@ def _xml(text: str) -> ET.Element:
 
 def _name(element: ET.Element) -> str:
     """
-    Return an element's English name (or its first name, or its id).
+    This function returns an element's English name (or its first name, or its id).
 
     Args:
         element (ET.Element): A dataflow, concept, codelist or code.
@@ -118,7 +118,7 @@ def _name(element: ET.Element) -> str:
 
 def _parse_dataflows(text: str) -> pd.DataFrame:
     """
-    Read the dataflow list.
+    This function reads the dataflow list.
 
     Args:
         text (str): A ``dataflow/all`` structure message (stubs suffice).
@@ -142,7 +142,7 @@ def _parse_dataflows(text: str) -> pd.DataFrame:
 
 def _component(element: ET.Element) -> _Component:
     """
-    Read a dimension or attribute definition.
+    This function reads a dimension or attribute definition.
 
     Args:
         element (ET.Element): A ``str:Dimension`` or ``str:Attribute``.
@@ -168,7 +168,7 @@ def _component(element: ET.Element) -> _Component:
 
 def _timestamp(text: str | None) -> pd.Timestamp | None:
     """
-    Parse a timestamp from a structure message.
+    This function parses a timestamp from a structure message.
 
     Args:
         text (str | None): Such as ``2026-11-09T11:29:45Z``.
@@ -187,7 +187,7 @@ def _timestamp(text: str | None) -> pd.Timestamp | None:
 
 def _availability(constraint: ET.Element) -> Availability:
     """
-    Read an "actual" content constraint.
+    This function reads an "actual" content constraint.
 
     Args:
         constraint (ET.Element): A ``str:ContentConstraint`` of type Actual.
@@ -224,7 +224,7 @@ def _availability(constraint: ET.Element) -> Availability:
 
 def _actual_constraints(root: ET.Element) -> list[ET.Element]:
     """
-    Return the "actual" content constraints of a structure message.
+    This function returns the "actual" content constraints of a structure message.
 
     Args:
         root (ET.Element): The message.
@@ -242,7 +242,7 @@ def _actual_constraints(root: ET.Element) -> list[ET.Element]:
 
 def _parse_structure(text: str, flow: _Flow) -> _Structure:
     """
-    Read a dataflow's structure message (with ``references=all``).
+    This function reads a dataflow's structure message (with ``references=all``).
 
     Only the dimensions of the dimension list count: ``str:Dimension`` also
     appears inside attribute relationships. Code lists are keyed by agency,
@@ -315,7 +315,7 @@ def _parse_structure(text: str, flow: _Flow) -> _Structure:
 
 def _concept_name(spec: _Structure, component: _Component) -> str:
     """
-    Return a component's concept name.
+    This function returns a component's concept name.
 
     Args:
         spec (_Structure): The structure.
@@ -332,7 +332,7 @@ def _concept_name(spec: _Structure, component: _Component) -> str:
 
 def _find_component(spec: _Structure, name: str) -> _Component:
     """
-    Find a dimension or attribute by id, ignoring case.
+    This function finds a dimension or attribute by id, ignoring case.
 
     Args:
         spec (_Structure): The structure.
@@ -355,7 +355,7 @@ def _find_component(spec: _Structure, name: str) -> _Component:
 
 def _check_codes(spec: _Structure, key: str) -> None:
     """
-    Check every code of a key against its dimension's code list.
+    This function checks every code of a key against its dimension's code list.
 
     Args:
         spec (_Structure): The structure.

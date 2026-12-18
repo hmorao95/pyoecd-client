@@ -1,12 +1,12 @@
-"""Live smoke test against the real OECD service (run with -m live)."""
+"""This module holds a live smoke test against the real OECD service (run with -m live)."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import pandas as pd
-import pytest
+import pandas as pd  # For the expected dates
+import pytest  # For the live marker
 
-from fakes import CLI, CLI_KEY
-from pyoecd import OECD
+from fakes import CLI, CLI_KEY  # For the dataflow and series key
+from pyoecd import OECD  # For the client under test
 
 
 # --------------------------------------------------------------------------- #
@@ -14,7 +14,7 @@ from pyoecd import OECD
 # --------------------------------------------------------------------------- #
 @pytest.mark.live
 def test_live_leading_indicator() -> None:
-    """Live: availability, then two months of the US and German CLI (2 requests)."""
+    """This function checks that the live service gives the availability, then two months of the US and German CLI (2 requests)."""
     oecd = OECD()
     stamp = oecd.last_updated(CLI)
     assert stamp is not None

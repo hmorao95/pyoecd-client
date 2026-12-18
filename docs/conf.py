@@ -1,8 +1,8 @@
-"""Sphinx configuration for the pyoecd-client documentation site."""
+"""This module configures Sphinx for the pyoecd-client documentation site."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from importlib import metadata
+from importlib import metadata  # For reading the installed package version
 
 project = "pyoecd-client"
 author = "Hugo Morão"
