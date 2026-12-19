@@ -942,8 +942,11 @@ class OECD(BaseClient):
         the key (series key and date; in the tidy shape the dimensions and
         date): new rows are appended, changed values overwrite stale ones,
         and stored history is kept. An unchanged file is left untouched. An
-        explicit ``start`` replaces the look-back. Use the same key and
-        filters on every run.
+        explicit ``start`` replaces the look-back. The update is wrapkit's
+        ``update_frame``, so the file is sorted by the key and has the same
+        bytes on every run. Use the same key, filters and options on every
+        run: a stored file with other columns (labels switched on or off, for
+        example) raises ``wrapkit.incremental.SchemaChangeError``.
 
         Each run is one download. To save it when nothing changed, check
         :meth:`last_updated` first.
@@ -970,14 +973,15 @@ class OECD(BaseClient):
             options["start"] = _lookback_start(path, lookback_days, tidy=tidy)
         long = self.data(flow, key, **options)
         fresh = _to_tidy(long) if tidy else long
-        if not stored:
-            if fresh.empty:
+        if fresh.empty:
+            # Nothing fetched: a first run writes no file, a later one leaves
+            # the stored file as it is.
+            if stored:
+                _log.info("%s is already up to date", path)
+            else:
                 _log.info("Nothing to write to %s", path)
-                return fresh
-            write_frame(fresh, path, "csv")
-            _log.info("Created %s with %d rows", path, len(fresh))
             return fresh
-        return _apply_update(path, fresh, tidy=tidy)
+        return _apply_update(path, fresh, tidy=tidy, stored=stored)
 
 
 def _count(value: int | None, name: str) -> str | None:

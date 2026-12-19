@@ -198,6 +198,10 @@ returns a `polars.DataFrame` in any shape.
   `lookback_days` for older revisions.
 - Rows are upserted on the series key and date (in the tidy shape, the
   dimensions and date). A file with nothing to change is left untouched.
+- The update is wrapkit's `update_frame`, so the file is sorted by that key
+  and has the same bytes on every run. A stored file with other columns
+  (labels switched on or off, other dimensions) raises
+  `wrapkit.incremental.SchemaChangeError` instead of mixing rows.
 
 Each run is one download. To save it, check `last_updated()` first and run
 the update only when the dataflow changed since your last run:
@@ -338,7 +342,7 @@ src/pyoecd/
   exceptions.py        Exception types raised by pyoecd.
   frames.py            Build the frames the client returns from SDMX-CSV
                        answers.
-  incremental.py       The look-back window and the upsert behind `update_csv`.
+  incremental.py       The look-back window and the update behind `update_csv`.
   keys.py              Dataflow references and series keys.
   periods.py           Read SDMX period labels and `start`/`end` bounds.
   structure.py         Read SDMX structure messages: dataflows, dimensions,
