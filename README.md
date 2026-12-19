@@ -1,6 +1,10 @@
 # pyoecd-client
+*This project is independent and not affiliated with or endorsed by the OECD.*
+*It was built to make research data extraction from the OECD less burdensome and more reproducible: every request is rate-limited, logged and recorded with its provenance.*
 
 [![PyPI](https://img.shields.io/pypi/v/pyoecd-client.svg)](https://pypi.org/project/pyoecd-client/)
+[![Downloads](https://static.pepy.tech/badge/pyoecd-client/month)](https://pepy.tech/projects/pyoecd-client)
+[![GitHub release](https://img.shields.io/github/v/release/hmorao95/pyoecd-client)](https://github.com/hmorao95/pyoecd-client/releases)
 [![CI](https://github.com/hmorao95/pyoecd-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pyoecd-client/actions/workflows/ci.yml)
 [![Docs](https://github.com/hmorao95/pyoecd-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pyoecd-client/actions/workflows/docs.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
