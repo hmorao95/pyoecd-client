@@ -1,5 +1,5 @@
 """
-This module provides the look-back window and the upsert behind ``update_csv``.
+This module provides the look-back window and the update behind ``update_csv``.
 
 No HTTP requests.
 """
@@ -12,12 +12,7 @@ from typing import TYPE_CHECKING, Any  # For type-only imports and loose data ar
 import pandas as pd  # For reading the stored CSV and its dates
 
 # Shared plumbing of the wrappers (logging, retries, frames, CLI).
-from wrapkit.incremental import (
-    read_existing,  # For reading the stored extract
-    select_new,  # For picking new and revised rows
-    upsert,  # For merging fresh rows into the CSV
-)
-from wrapkit.io import write_frame  # For writing the merged CSV
+from wrapkit.incremental import update_frame  # For updating the stored CSV
 from wrapkit.log import package_logger  # For the package's logger
 
 from pyoecd.frames import (
@@ -80,34 +75,45 @@ def _lookback_start(path: Path, days: int, *, tidy: bool) -> dt.date | None:
     return (last.min() - pd.Timedelta(days=days)).date()
 
 
-def _apply_update(path: Path, fresh: pd.DataFrame, *, tidy: bool) -> pd.DataFrame:
+def _apply_update(
+    path: Path, fresh: pd.DataFrame, *, tidy: bool, stored: bool
+) -> pd.DataFrame:
     """
-    This function merges fetched rows into a stored CSV extract.
+    This function creates a CSV extract, or merges fetched rows into it, with wrapkit's ``update_frame``.
+
+    Rows are keyed and sorted by the series key and date (in the tidy shape
+    the dimensions and date); every column but those (and the labels) is
+    compared for revisions. A stored file in the other shape raises the
+    ``ValueError`` of :func:`_checked`; any other change of columns (labels
+    switched on or off, other dimensions) raises
+    ``wrapkit.incremental.SchemaChangeError``.
 
     Args:
-        path (Path): The stored CSV (it exists and is not empty).
-        fresh (pd.DataFrame): The re-fetched observations.
+        path (Path): The CSV to create or update.
+        fresh (pd.DataFrame): The fetched observations, not empty.
         tidy (bool): Whether the extract is in the tidy shape.
+        stored (bool): Whether the file exists and is not empty.
 
     Returns:
-        pd.DataFrame: The rows added or revised.
+        pd.DataFrame: The rows added or revised (all of ``fresh`` when the
+        file is created).
     """
-    if fresh.empty:
-        _log.info("%s is already up to date", path)
-        return fresh
     keys, values = _key_value(fresh, tidy=tidy)
-    prior = _checked(read_existing(path, fresh, _numeric(values)), path, tidy=tidy)
-    delta = select_new(fresh, prior, keys, values)
-    if delta.empty:
+    if stored:
+        _checked(pd.read_csv(path, nrows=0, dtype=str), path, tidy=tidy)
+    result = update_frame(
+        path, fresh, keys, value_cols=values, number_cols=_numeric(values)
+    )
+    if not stored:
+        _log.info("Created %s with %d rows", path, result.rows)
+    elif not result.written:
         _log.info("%s is already up to date", path)
-        return delta
-    combined = upsert(prior, fresh, keys)
-    write_frame(combined, path, "csv")
-    _log.info(
-        "Upserted %d new/revised rows into %s (%d rows total)",
-        len(delta), path, len(combined),
-    )  # fmt: skip
-    return delta
+    else:
+        _log.info(
+            "Upserted %d new/revised rows into %s (%d rows total)",
+            len(result.changes), path, result.rows,
+        )  # fmt: skip
+    return result.changes
 
 
 def _no_wide(kwargs: Mapping[str, Any]) -> None:

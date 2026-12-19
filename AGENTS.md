@@ -34,7 +34,7 @@ Layout:
   - `structure.py`: structure messages (dataflows, dimensions, codes,
     `Availability`) and the code checks.
   - `frames.py`: SDMX-CSV answers to long, tidy and wide frames.
-  - `incremental.py`: the look-back and the upsert behind `update_csv`.
+  - `incremental.py`: the look-back and the update (wrapkit's `update_frame`) behind `update_csv`.
 - `tests/`: network-mocked pytest suite, one `test_<module>.py` per module,
   plus `test_live.py` (one test marked `live`). `fakes.py` holds the fake
   service and session; `conftest.py` the shared fixtures.

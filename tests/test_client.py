@@ -12,6 +12,7 @@ import pandas as pd  # For the expected timestamps
 import polars as pl  # For checking the polars result
 import pytest  # For fixtures, raises checks and parametrisation
 import requests  # For the response type and transport errors
+from wrapkit.incremental import SchemaChangeError  # For the column-change error
 from wrapkit.testing import FakeResponse as WrapkitResponse  # For a wrapkit fake answer
 from wrapkit.testing import FakeSession as WrapkitSession  # For a caller's own session
 
@@ -523,6 +524,16 @@ def test_update_csv_lookback(client: OECD, fake: FakeOecd, tmp_path: Path) -> No
         stored["key"].str.startswith("DEU") & stored["time_period"].eq("2026-10")
     ]
     assert revised["obs_value"].tolist() == ["101.2"]
+
+
+def test_update_csv_refuses_other_columns(client: OECD, tmp_path: Path) -> None:
+    """This function checks that switching the labels off on a labelled extract raises instead of mixing rows."""
+    path = tmp_path / "cli.csv"
+    client.update_csv(path, CLI, CLI_KEY)
+    written = path.read_bytes()
+    with pytest.raises(SchemaChangeError):
+        client.update_csv(path, CLI, CLI_KEY, labels=False)
+    assert path.read_bytes() == written
 
 
 def test_update_csv_tidy_and_errors(client: OECD, tmp_path: Path) -> None:
