@@ -45,7 +45,14 @@ def _lookback_start(path: Path, days: int, *, tidy: bool) -> dt.date | None:
 
     Each series' last stored date is found (by ``key`` in the long shape, by
     the dimensions in the tidy one); the earliest of them, less ``days``, is
-    the start, so a series that lags the others is re-read too.
+    the start, so a series that lags the others is re-read too. Every 365
+    days go back one calendar year: the OECD serves only periods that lie
+    wholly within the bounds, so 730 days before 2025-01-01 (2 January 2023,
+    as 2024 was a leap year) would leave out the year 2023.
+
+    A file with a period that had not begun when it was last written holds
+    projections. A new edition revises them together with the years before,
+    so the start is the first stored date, whatever ``days`` is.
 
     Args:
         path (Path): The stored CSV (it exists and is not empty).
@@ -75,7 +82,10 @@ def _lookback_start(path: Path, days: int, *, tidy: bool) -> dt.date | None:
     last = dates.groupby([stored[c].fillna("") for c in series]).max().dropna()
     if last.empty:
         return None
-    return (last.min() - pd.Timedelta(days=days)).date()
+    if last.max() > pd.Timestamp.fromtimestamp(path.stat().st_mtime):
+        return dates.min().date()
+    years, rest = divmod(int(days), 365)
+    return (last.min() - pd.DateOffset(years=years, days=rest)).date()
 
 
 def _apply_update(

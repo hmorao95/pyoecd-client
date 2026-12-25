@@ -154,6 +154,7 @@ _RETRY_POLICY = RetryPolicy(max_retries=2, statuses=frozenset({500, 502, 503, 50
 
 # Days re-fetched before the earliest last stored date on an update. Most
 # OECD datasets are revised once or twice a year, so two years covers them.
+# Every 365 days count as one calendar year (see _lookback_start).
 _LOOKBACK_DAYS = 730
 
 # The body of a 404 that means "the query matched nothing".
@@ -987,8 +988,11 @@ class OECD(BaseClient):
         This method updates a CSV incrementally with new and revised observations.
 
         On the first run the full extract is written. Later runs re-fetch a
-        look-back window: from ``lookback_days`` (730 by default) before the
-        earliest of the series' last stored dates. The rows are upserted on
+        look-back window: from ``lookback_days`` (730 by default, two calendar
+        years) before the earliest of the series' last stored dates. A file
+        that holds projections (periods later than the day it was last
+        written) is re-read from its first date, since a new edition revises
+        all of it. The rows are upserted on
         the key (series key and date; in the tidy shape the dimensions and
         date): new rows are appended, changed values overwrite stale ones,
         and stored history is kept. An unchanged file is left untouched. An
@@ -1006,7 +1010,8 @@ class OECD(BaseClient):
             flow (str): The dataflow.
             key (KeySpec): The key.
             lookback_days (int): Days re-fetched before the earliest of the
-                series' last stored dates.
+                series' last stored dates; every 365 days are one calendar
+                year.
             **kwargs (Any): Further :meth:`data` arguments (``start``,
                 ``end``, ``tidy``, ``labels``, ...); not ``wide``.
 

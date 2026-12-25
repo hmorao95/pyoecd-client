@@ -651,3 +651,42 @@ def test_update_csv_without_a_time_dimension(
     assert "startPeriod" not in flow.calls[-1][1]
     stored = pd.read_csv(path)
     assert stored["value" if tidy else "obs_value"].tolist() == [3.5, 1.6, 2.5]
+
+
+# --------------------------------------------------------------------------- #
+# What an update reads again
+# --------------------------------------------------------------------------- #
+_COLUMNS = "REF_AREA,MEASURE,TIME_PERIOD,OBS_VALUE,UNIT_MEASURE,CURRENCY"
+
+
+def _years(
+    area: str, first: int, last: int, factor: float = 1.0, currency: str = "EUR"
+) -> list[str]:
+    """This function returns made-up annual rows of one area."""
+    return [
+        f"{area},GDP,{y},{round((1000 + (y - 1990) ** 2) * factor, 4)},XDC,{currency}"
+        for y in range(first, last + 1)
+    ]
+
+
+def _values(path: Path, area: str = "PRT", *, tidy: bool = True) -> dict[int, float]:
+    """This function returns the stored values of one area by year."""
+    stored = pd.read_csv(path, parse_dates=["date"])
+    mine = stored[stored["ref_area"].eq(area).to_numpy()]
+    column = "value" if tidy else "obs_value"
+    return dict(zip(mine["date"].dt.year, mine[column], strict=True))
+
+
+def test_update_csv_renews_projections(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """This function checks that a new edition of projections replaces the whole old one."""
+    flow = FakeFlow(_COLUMNS, _years("PRT", 2015, 2070))
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "projections.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    flow.rows = _years("PRT", 2015, 2070, factor=1.01)
+    client.update_csv(path, _POLICY, tidy=True)
+    edition = client.data(_POLICY, tidy=True)
+    assert list(_values(path).values()) == pytest.approx(edition["value"].tolist())
+    assert flow.calls[1][1]["startPeriod"] == "2015-01-01"

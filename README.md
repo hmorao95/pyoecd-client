@@ -210,9 +210,16 @@ returns a `polars.DataFrame` in any shape.
 - The first run writes the full extract (from `start`, if given).
 - Later runs re-fetch a look-back window. It starts `lookback_days` (730 by
   default) before the earliest of the series' last stored dates, so a series
-  that lags the others is re-read too. Most OECD datasets are revised once or
+  that lags the others is re-read too. Every 365 days are one calendar year,
+  so 730 days are two whole years. Most OECD datasets are revised once or
   twice a year. Pass `start` to choose the window yourself, or a larger
   `lookback_days` for older revisions.
+- A file that holds projections (the Economic Outlook, population
+  projections) is re-read from its first stored date, whatever
+  `lookback_days` is: a new edition revises the projections and the years
+  before them. Projections are periods later than the day the file was last
+  written. An explicit `start` still wins, and then the years before it stay
+  as they are.
 - Rows are upserted on the series key and date (in the tidy shape, the
   dimensions and date). A file with nothing to change is left untouched.
 - The update is wrapkit's `update_frame`, so the file is sorted by that key

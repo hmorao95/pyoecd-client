@@ -26,6 +26,20 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   time, the value of a statistical life; some 60 dataflows) can be downloaded.
   They stopped with "Unexpected answer from the OECD (not SDMX-CSV)". Their
   `time_period` and `date` are empty.
+- `update_csv` re-reads the whole file when it holds projections. The two-year
+  look-back was counted from the last projected year, so a new edition of the
+  population projections (2024 to 2070) would have renewed only 2069 and
+  2070, and a new Economic Outlook would have left older years at the previous
+  edition, all in all versions so far. **Files to fetch again:** none known.
+  The present editions (Economic Outlook No 120 of 4 December 2026, population
+  projections of 29 June 2026) are older than the first version of this
+  package. If another extract with projections was updated across editions,
+  the next `update_csv` reads it again from its first date.
+- The look-back of `update_csv` goes back by calendar years. When it crossed a
+  29 February it started one day late, on 2 January 2023 for a file that ends
+  in 2025, and the OECD then left out the year 2023 (or the quarter or month
+  that began the day before). **Files to repair:** one run of `update_csv`
+  with `start` a period earlier (`start="2023"`) reads that period again.
 
 ### Changed
 
