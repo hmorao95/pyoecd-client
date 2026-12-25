@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- Values that are not numbers are kept. `data`, the writers, `update_csv` and
+  the command line replaced every text value by an empty one without a word,
+  in all versions so far. About 50 dataflows publish text: some 40 lost it
+  this way (in "Export restrictions on critical raw materials" almost every
+  value), the others stopped with the error of the next entry. When an
+  answer holds a value that is not a number, the long frame now has a column
+  `obs_value_text` (tidy: `value_text`) with every value as published, the
+  wide frame gives that series as text, and a warning in the log says how many
+  values are concerned. `obs_value` and `value` stay numeric, and frames that
+  hold numbers only are unchanged.
+  **Files to fetch again:** any stored extract of a dataflow that publishes
+  text. `update_csv` and `new_observations` refuse such a file with a
+  `ValueError`: delete it and run `update_csv` again.
+- Dataflows without a time dimension (time use, teachers' salaries, teaching
+  time, the value of a statistical life; some 60 dataflows) can be downloaded.
+  They stopped with "Unexpected answer from the OECD (not SDMX-CSV)". Their
+  `time_period` and `date` are empty.
+
 ### Changed
 
 - `update_csv` runs on wrapkit's shared update, `update_frame`, instead of

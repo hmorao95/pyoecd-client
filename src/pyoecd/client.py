@@ -64,10 +64,19 @@ from wrapkit.io import write_frame  # For writing extracts to files
 from wrapkit.log import package_logger  # For the package's logger
 
 from pyoecd.exceptions import BotChallengeError, OECDError  # For the service's errors
-from pyoecd.frames import _to_tidy, _to_wide, _typed  # For building the returned frames
+from pyoecd.frames import (
+    _TEXT,  # For naming the text column in a warning
+    _TIDY_TEXT,  # For its name in the tidy shape
+    _texts,  # For counting the values that are not numbers
+    _to_tidy,  # For the tidy shape
+    _to_wide,  # For the wide shape
+    _typed,  # For the long frame
+)
 from pyoecd.incremental import (
     _apply_update,  # For merging into the stored CSV
     _checked,  # For checking the stored extract's shape
+    _checked_text,  # For checking it has a column for text values
+    _keeps_text,  # For whether it has one
     _key_value,  # For the key and compared columns
     _lookback_start,  # For where the look-back window starts
     _no_wide,  # For refusing the wide shape
@@ -591,9 +600,12 @@ class OECD(BaseClient):
         first_n: int | None = None,
         last_n: int | None = None,
         labels: bool = True,
+        keep_text: bool = False,
     ) -> pd.DataFrame:
         """
         This method runs one data query and returns the typed long frame.
+
+        Values that are not numbers are announced by a warning in the log.
 
         Args:
             flow (str): The dataflow.
@@ -605,6 +617,8 @@ class OECD(BaseClient):
             last_n (int | None): At most this many observations per series,
                 from the latest.
             labels (bool): Ask for the labels of the codes as well.
+            keep_text (bool): Return ``obs_value_text`` even when every value
+                is a number.
 
         Returns:
             pd.DataFrame: The rows.
@@ -638,8 +652,14 @@ class OECD(BaseClient):
         body = self._request(
             f"data/{ref.data_ref()}/{text_key}", params, missing_ok=True
         )
-        frame, _ = _typed(body)
+        frame, _ = _typed(body, keep_text=keep_text)
         _log.info("%s/%s: fetched %d rows", ref.id, text_key, len(frame))
+        if texts := int(_texts(frame).sum()):
+            _log.warning(
+                "%s/%s: %d of %d values are not numbers; they are kept as "
+                "published in the column %s (%s in the tidy shape)",
+                ref.id, text_key, texts, len(frame), _TEXT, _TIDY_TEXT,
+            )  # fmt: skip
         return frame
 
     @overload
@@ -699,6 +719,14 @@ class OECD(BaseClient):
         attribute's code and label (``obs_status``, ``unit_mult``,
         ``decimals``, ...), all as text under the OECD's ids in lower case.
         Rows are sorted by key, then date.
+
+        Some dataflows publish text (yes or no, a name, a link, a customs
+        code). When an answer holds a value that is not a number, the frame
+        has one more column with every value as published: ``obs_value_text``
+        next to ``obs_value``, or ``value_text`` in the tidy shape. In the
+        wide shape such a series is a column of text. A few dataflows (time
+        use, teachers' salaries) have no time dimension: their
+        ``time_period`` and ``date`` are empty.
 
         ``wide=True`` pivots to ``date`` plus one column per series key;
         ``tidy=True`` returns the long shape shared with the other wrappers:
@@ -773,6 +801,28 @@ class OECD(BaseClient):
         """
         options = {k: v for k, v in kwargs.items() if k != "as_polars"}
         return self.data(flow, key, **options, as_polars=False)
+
+    def _extract(
+        self, flow: str, key: KeySpec, kwargs: Mapping[str, Any], *, keep_text: bool
+    ) -> pd.DataFrame:
+        """
+        This method fetches rows in the shape of a stored extract, long or tidy.
+
+        Args:
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            kwargs (Mapping[str, Any]): Further :meth:`data` arguments;
+                ``wide`` and ``as_polars`` are ignored.
+            keep_text (bool): Return the values as published even when every
+                one is a number, for an extract that has the column.
+
+        Returns:
+            pd.DataFrame: The rows.
+        """
+        shape = {"tidy", "wide", "as_polars"}
+        options = {k: v for k, v in kwargs.items() if k not in shape}
+        long = self._fetch_long(flow, key, **options, keep_text=keep_text)
+        return _to_tidy(long) if kwargs.get("tidy") else long
 
     # ------------------------------------------------------------------ #
     # Export
@@ -906,7 +956,7 @@ class OECD(BaseClient):
         """
         tidy = bool(kwargs.get("tidy"))
         _no_wide(kwargs)
-        fresh = self._fetch(flow, key, kwargs)
+        fresh = self._extract(flow, key, kwargs, keep_text=_keeps_text(existing))
         if fresh.empty:
             return fresh
         keys, values = _key_value(fresh, tidy=tidy)
@@ -917,7 +967,7 @@ class OECD(BaseClient):
                 if isinstance(existing, pd.DataFrame)
                 else existing
             )
-            _checked(prior, source, tidy=tidy)
+            _checked_text(_checked(prior, source, tidy=tidy), fresh, source)
         new = select_new(
             fresh, prior, keys, values, include_revisions=include_revisions
         )
@@ -967,12 +1017,11 @@ class OECD(BaseClient):
         path = Path(path)
         tidy = bool(kwargs.get("tidy"))
         _no_wide(kwargs)
-        options = {k: v for k, v in kwargs.items() if k not in {"tidy", "as_polars"}}
+        options = dict(kwargs)
         stored = path.exists() and path.stat().st_size > 0
         if stored and options.get("start") is None:
             options["start"] = _lookback_start(path, lookback_days, tidy=tidy)
-        long = self.data(flow, key, **options)
-        fresh = _to_tidy(long) if tidy else long
+        fresh = self._extract(flow, key, options, keep_text=_keeps_text(path))
         if fresh.empty:
             # Nothing fetched: a first run writes no file, a later one leaves
             # the stored file as it is.

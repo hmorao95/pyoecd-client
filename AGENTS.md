@@ -165,7 +165,12 @@ Checked live on 5 December 2026 with eleven small, sequential requests.
   - Bodies are UTF-8 (`charset=utf-8` in Content-Type); decoded as
     `utf-8-sig` in case of a BOM.
   - `startPeriod`/`endPeriod` take `2015`, `2015-Q1`, `2015-01`,
-    `2015-M01`, `2015-01-01` and the like.
+    `2015-M01`, `2015-01-01` and the like. A period is served only when it
+    lies wholly within the bounds: `2023-01-02` as the start leaves out the
+    year 2023 and its first quarter.
+  - Some 50 dataflows declare text values (`OBS_VALUE` holds `yes`, a name, a
+    link) and some 60 have no `TIME_PERIOD` column; nine have neither numbers
+    nor a period.
 - Answers carry `Cache-Control: public,max-age=7200` and come through
   Cloudflare (`cf-cache-status` HIT/MISS/BYPASS).
 

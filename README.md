@@ -38,6 +38,9 @@ This wrapper handles the service's habits for you:
   with each code's label and every attribute. Period labels (`2024`,
   `2024-S1`, `2024-Q3`, `2024-07`, `2024-W27`, `2024-07-01`) become dates at
   the period start.
+- Keeps **values that are not numbers**. Some dataflows publish text (yes or
+  no, names, links, customs codes); it stands in a column of its own next to
+  the numbers.
 - Also offers a **wide frame** (one column per series) and the **tidy long
   shape** shared by these wrappers (`date`, the key's dimensions, `value`,
   `unit`), plus polars output.
@@ -134,6 +137,10 @@ against the code lists, with a hint when only the case differs.
 | weekly | `2026-W43` | 2026-10-19 (the ISO week's Monday) |
 | daily | `2026-11-03` | 2026-11-03 |
 
+A few dataflows have no time dimension (time use, teachers' salaries, the
+value of a statistical life). Their `time_period` and `date` are empty; where
+the OECD gives a year, it stands in an attribute such as `ref_period`.
+
 `start` and `end` take the same labels (or a `datetime.date`); both are
 inclusive, and a coarser label covers its whole period: `end="2025"` includes
 2025-Q4 and 2025-12. `parse_period(label)` does the conversion on its own.
@@ -159,14 +166,23 @@ use the OECD's ids in lower case:
 | `ref_area`, `ref_area_label`, ... | each dimension's code and label, as text |
 | `time_period` | the period label as published |
 | `date` | the period start (`datetime64[ns]`) |
-| `obs_value` | float |
+| `obs_value` | float; empty where the value is not a number |
+| `obs_value_text` | every value as published, as text; only when some value is not a number |
 | `obs_status`, `obs_status_label`, `unit_mult`, ... | each attribute's code and label, as text |
 
 `labels=False` asks for the codes only (`format=csvfile`), a smaller answer.
 
+Most dataflows publish numbers only, and then there is no `obs_value_text`.
+About 50 of them publish text: export restrictions on critical raw materials,
+services trade restrictiveness policies, tax rules, regulatory governance and
+others. For these, read `obs_value_text`: it also keeps codes that look like
+numbers as they are spelled (`0202300000`). A warning in the log says how many
+values are not numbers.
+
 ### Wide output
 
-`wide=True` gives `date` plus one float column per series key.
+`wide=True` gives `date` plus one float column per series key. A series with a
+value that is not a number is a column of text, as published.
 
 ### Tidy output
 
@@ -178,6 +194,7 @@ use the OECD's ids in lower case:
 | the key's dimensions | `ref_area`, `freq`, `measure`, ... (string codes) |
 | `value` | float |
 | `unit` | `UNIT_MEASURE` with `UNIT_MULT` folded in (`USD millions`), or `<NA>` |
+| `value_text` | every value as published; only when some value is not a number |
 
 Rows are sorted by the dimensions, then date.
 
@@ -202,6 +219,9 @@ returns a `polars.DataFrame` in any shape.
   and has the same bytes on every run. A stored file with other columns
   (labels switched on or off, other dimensions) raises
   `wrapkit.incremental.SchemaChangeError` instead of mixing rows.
+- An extract without the column of text values (made by version 0.2.0 or
+  earlier) raises a `ValueError` when the OECD sends text for it: delete it and
+  fetch it again.
 
 Each run is one download. To save it, check `last_updated()` first and run
 the update only when the dataflow changed since your last run:
@@ -289,17 +309,17 @@ uv run pyoecd-client update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.
 ```
 
 `--dims` takes `DIMENSION=CODE` pairs separated by `;`. Printed long frames
-show the key, period, value, status, unit and multiplier; `--out` writes
-every column and picks the format from the suffix (`.csv`, `.xlsx`,
-`.parquet`, `.json`). A failed command prints a one-line `Error: ...` and
-exits with code 1.
+show the key, period, value (and its text, if any), status, unit and
+multiplier; `--out` writes every column and picks the format from the suffix
+(`.csv`, `.xlsx`, `.parquet`, `.json`). A failed command prints a one-line
+`Error: ...` and exits with code 1.
 
 ## Logging
 
 The library logs to the `pyoecd` logger and stays silent until you attach a
 handler. Requests and throttle sleeps go out at `DEBUG`; retries after a 5xx
-answer at `WARNING`; one summary line per fetch, export or incremental update
-at `INFO`.
+answer and values that are not numbers at `WARNING`; one summary line per
+fetch, export or incremental update at `INFO`.
 
 ```python
 import logging

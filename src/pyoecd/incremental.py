@@ -7,6 +7,7 @@ No HTTP requests.
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import numbers  # For checking the look-back days is an integer
+from pathlib import Path  # For the stored CSV
 from typing import TYPE_CHECKING, Any  # For type-only imports and loose data arguments
 
 import pandas as pd  # For reading the stored CSV and its dates
@@ -20,6 +21,8 @@ from pyoecd.frames import (
     _KEY,  # For the series key column name
     _LABEL,  # For the label column suffix
     _PERIOD,  # For the period column name
+    _TEXT,  # For the text column of a long extract
+    _TIDY_TEXT,  # For the text column of a tidy extract
     _VALUE,  # For the value column name
     _dimension_columns,  # For an extract's dimension columns
 )
@@ -27,13 +30,13 @@ from pyoecd.frames import (
 if TYPE_CHECKING:
     import datetime as dt  # For the look-back start's type
     from collections.abc import Mapping, Sequence  # For argument types in annotations
-    from pathlib import Path  # For the CSV path in annotations
 
 # The package logger, the same logger as ``client._log``.
 _log = package_logger("pyoecd")
 
-# The tidy shape's compared columns.
-_TIDY_VALUES = ("value", "unit")
+# The tidy shape's compared columns; the text is there only when some values
+# are not numbers.
+_TIDY_VALUES = ("value", "unit", _TIDY_TEXT)
 
 
 def _lookback_start(path: Path, days: int, *, tidy: bool) -> dt.date | None:
@@ -100,7 +103,8 @@ def _apply_update(
     """
     keys, values = _key_value(fresh, tidy=tidy)
     if stored:
-        _checked(pd.read_csv(path, nrows=0, dtype=str), path, tidy=tidy)
+        prior = pd.read_csv(path, nrows=0, dtype=str)
+        _checked_text(_checked(prior, path, tidy=tidy), fresh, path)
     result = update_frame(
         path, fresh, keys, value_cols=values, number_cols=_numeric(values)
     )
@@ -144,10 +148,29 @@ def _key_value(fresh: pd.DataFrame, *, tidy: bool) -> tuple[list[str], list[str]
     """
     if tidy:
         dims = [c for c in fresh.columns if c not in {_DATE, *_TIDY_VALUES}]
-        return [*dims, _DATE], list(_TIDY_VALUES)
+        return [*dims, _DATE], [c for c in _TIDY_VALUES if c in fresh.columns]
     dims = _dimension_columns(fresh)
     fixed = {_KEY, _PERIOD, _DATE, *dims, *(f"{d}{_LABEL}" for d in dims)}
     return [_KEY, _DATE], [c for c in fresh.columns if c not in fixed]
+
+
+def _keeps_text(existing: pd.DataFrame | str | Path) -> bool:
+    """
+    This function tells whether an extract has the column of values as published.
+
+    Args:
+        existing (pd.DataFrame | str | Path): The extract, or a path to its
+            CSV (a missing or empty file has no columns).
+
+    Returns:
+        bool: True for ``obs_value_text`` (long) or ``value_text`` (tidy).
+    """
+    if not isinstance(existing, pd.DataFrame):
+        path = Path(existing)
+        if not path.exists() or path.stat().st_size == 0:
+            return False
+        existing = pd.read_csv(path, nrows=0, dtype=str)
+    return not {_TEXT, _TIDY_TEXT}.isdisjoint(existing.columns)
 
 
 def _numeric(values: Sequence[str]) -> list[str]:
@@ -183,4 +206,34 @@ def _checked(prior: pd.DataFrame, path: str | Path, *, tidy: bool) -> pd.DataFra
         shape = "tidy" if tidy else "long"
         msg = f"{path} has no {column!r} column; is it a {shape} extract?"
         raise ValueError(msg)
+    return prior
+
+
+def _checked_text(
+    prior: pd.DataFrame, fresh: pd.DataFrame, source: str | Path
+) -> pd.DataFrame:
+    """
+    This function refuses to add text values to an extract that has no column for them.
+
+    Args:
+        prior (pd.DataFrame): The stored rows (or only their columns).
+        fresh (pd.DataFrame): The rows just fetched.
+        source (str | Path): The stored file (or a description of it).
+
+    Returns:
+        pd.DataFrame: ``prior`` unchanged.
+
+    Raises:
+        ValueError: If ``fresh`` holds values that are not numbers and
+            ``prior`` has no column for their text.
+    """
+    for column in (_TEXT, _TIDY_TEXT):
+        if column in fresh.columns and column not in prior.columns:
+            msg = (
+                f"{source} has no {column!r} column, but some of the values the "
+                "OECD sends for this query are not numbers. An extract without "
+                "that column has lost such values (versions up to 0.2.0 left "
+                "them empty): delete it and fetch it again."
+            )
+            raise ValueError(msg)
     return prior

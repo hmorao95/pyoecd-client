@@ -20,9 +20,11 @@ from fakes import (
     CLI,  # For the leading indicators dataflow id
     CLI_KEY,  # For its series key
     DIMS,  # For its dimension ids
+    FakeFlow,  # For a dataflow that applies the query
     FakeOecd,  # For the fake service
     FakeResponse,  # For queued fake answers
     FakeSession,  # For a session answering from a queue
+    flow_client,  # For a client on such a dataflow
     load_fixture,  # For editing the fixture messages
     session_client,  # For a client on a fake session
 )
@@ -553,3 +555,99 @@ def test_update_csv_tidy_and_errors(client: OECD, tmp_path: Path) -> None:
     assert client.update_csv(empty, CLI, "XXX.M.LI...AA...H").empty
     assert not empty.exists()
     assert client.update_csv(path, CLI, "XXX.M.LI...AA...H", tidy=True).empty
+
+
+# --------------------------------------------------------------------------- #
+# Text values and dataflows without a time dimension
+# --------------------------------------------------------------------------- #
+_POLICY = "OECD.X,DSD_POLICY@DF_POLICY"
+_POLICY_COLUMNS = "REF_AREA,FIELD,TIME_PERIOD,OBS_VALUE,OBS_STATUS"
+_POLICY_ROWS = [
+    "PRT,TEMP,2023,no,A",
+    "PRT,TEMP,2024,no,A",
+    "PRT,CODE,2023,0202,A",
+    "PRT,CODE,2024,0203,A",
+]
+
+
+def test_text_values_are_reported(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that values which are not numbers are kept and announced by a warning."""
+    client = flow_client(monkeypatch, FakeFlow(_POLICY_COLUMNS, _POLICY_ROWS))
+    frame = client.data(_POLICY)
+    assert frame["obs_value_text"].tolist() == ["0202", "0203", "no", "no"]
+    assert "2 of 4 values are not numbers" in caplog.text
+    assert "obs_value_text" in caplog.text
+    polars = client.data(_POLICY, tidy=True, as_polars=True)
+    assert polars["value_text"].to_list() == ["0202", "0203", "no", "no"]
+    caplog.clear()
+    assert "obs_value_text" not in client.data(_POLICY, ".CODE").columns
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_keeps_text_values(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, tidy: bool
+) -> None:
+    """This function checks that a changed text is a revision and that the text column outlives an answer of numbers."""
+    flow = FakeFlow(_POLICY_COLUMNS, _POLICY_ROWS)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "policy.csv"
+    column = "value_text" if tidy else "obs_value_text"
+    assert len(client.update_csv(path, _POLICY, tidy=tidy)) == 4
+    assert client.update_csv(path, _POLICY, tidy=tidy).empty
+    prior = client.data(_POLICY, tidy=tidy)
+    flow.rows = [*_POLICY_ROWS[:1], "PRT,TEMP,2024,yes,A", *_POLICY_ROWS[2:]]
+    assert client.new_observations(prior, _POLICY, tidy=tidy)[column].tolist() == [
+        "yes"
+    ]
+    changed = client.update_csv(path, _POLICY, tidy=tidy)
+    assert changed[column].tolist() == ["yes"]
+    # Only numbers in the answer: the column is still there, codes as published.
+    flow.rows = ["PRT,CODE,2024,0204,A"]
+    assert client.new_observations(path, _POLICY, tidy=tidy)[column].tolist() == [
+        "0204"
+    ]
+    client.update_csv(path, _POLICY, tidy=tidy)
+    assert pd.read_csv(path, dtype=str)[column].tolist() == [
+        "0202",
+        "0204",
+        "no",
+        "yes",
+    ]
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_a_file_without_its_text_values_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, tidy: bool
+) -> None:
+    """This function checks that a file stored without the text of its values is not updated half-way."""
+    flow = FakeFlow(_POLICY_COLUMNS, _POLICY_ROWS)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "policy.csv"
+    column = "value_text" if tidy else "obs_value_text"
+    client.data(_POLICY, tidy=tidy).drop(columns=column).to_csv(path, index=False)
+    written = path.read_bytes()
+    with pytest.raises(ValueError, match=f"no '{column}' column.*fetch it again"):
+        client.update_csv(path, _POLICY, tidy=tidy)
+    assert path.read_bytes() == written
+    with pytest.raises(ValueError, match=f"no '{column}' column"):
+        client.new_observations(path, _POLICY, tidy=tidy)
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_without_a_time_dimension(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, tidy: bool
+) -> None:
+    """This function checks that a dataflow without periods is written, revised and extended by series."""
+    flow = FakeFlow("REF_AREA,SEX,OBS_VALUE,REF_PERIOD", ["PRT,F,1.5,2024", "PRT,M,2.5,2024"])  # fmt: skip
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "use.csv"
+    assert len(client.update_csv(path, _POLICY, tidy=tidy)) == 2
+    assert client.update_csv(path, _POLICY, tidy=tidy).empty
+    flow.rows = ["PRT,F,1.6,2025", "PRT,M,2.5,2024", "ESP,F,3.5,2025"]
+    assert len(client.update_csv(path, _POLICY, tidy=tidy)) == 2
+    assert "startPeriod" not in flow.calls[-1][1]
+    stored = pd.read_csv(path)
+    assert stored["value" if tidy else "obs_value"].tolist() == [3.5, 1.6, 2.5]
