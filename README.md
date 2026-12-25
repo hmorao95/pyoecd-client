@@ -153,6 +153,12 @@ millions). The values are as published, not scaled. The tidy `unit` folds the
 two codes together: `USD millions`, `IX`. The long frame keeps both codes
 and their labels.
 
+In the national accounts the national currency has one code for every country,
+`XDC`. Which currency that is, and the reference year of a volume, stand in
+attributes (`currency`, `base_per`, `ref_year_price`) that only the long frame
+has. Use it when these matter: a tidy `unit` of `XDC millions` does not say
+whether Bulgaria is in lev or in euros.
+
 ## Output shapes
 
 ### Long output (the default)
@@ -220,6 +226,16 @@ returns a `polars.DataFrame` in any shape.
   before them. Projections are periods later than the day the file was last
   written. An explicit `start` still wins, and then the years before it stay
   as they are.
+- A series that is new in the answer (a country the OECD added, a code it
+  renamed) is read from the file's first stored date, in a second download
+  just after the first. So is a series that the OECD moved to another unit,
+  currency or base year under the same key: the file then holds the whole
+  series in the new one. The long shape shows such a change in its
+  attributes; in the tidy shape it is recognised when at least three values
+  in the window all moved by one factor. If you chose `start` yourself, it is
+  kept and a warning in the log names the series it cuts.
+- Stored series that the query no longer finds keep their rows, and a warning
+  names them: the OECD may have renamed or withdrawn a code.
 - Rows are upserted on the series key and date (in the tidy shape, the
   dimensions and date). A file with nothing to change is left untouched.
 - The update is wrapkit's `update_frame`, so the file is sorted by that key
@@ -230,8 +246,9 @@ returns a `polars.DataFrame` in any shape.
   earlier) raises a `ValueError` when the OECD sends text for it: delete it and
   fetch it again.
 
-Each run is one download. To save it, check `last_updated()` first and run
-the update only when the dataflow changed since your last run:
+Each run is one download, or two when series are read from the first date. To
+save it, check `last_updated()` first and run the update only when the
+dataflow changed since your last run:
 
 ```python
 last_run = pd.Timestamp("2026-11-01", tz="UTC")  # kept by your script
@@ -325,8 +342,9 @@ multiplier; `--out` writes every column and picks the format from the suffix
 
 The library logs to the `pyoecd` logger and stays silent until you attach a
 handler. Requests and throttle sleeps go out at `DEBUG`; retries after a 5xx
-answer and values that are not numbers at `WARNING`; one summary line per
-fetch, export or incremental update at `INFO`.
+answer, values that are not numbers, and series that an update no longer
+finds, finds converted or stores without their first years at `WARNING`; one
+summary line per fetch, export or incremental update at `INFO`.
 
 ```python
 import logging

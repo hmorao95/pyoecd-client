@@ -40,6 +40,24 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   in 2025, and the OECD then left out the year 2023 (or the quarter or month
   that began the day before). **Files to repair:** one run of `update_csv`
   with `start` a period earlier (`start="2023"`) reads that period again.
+- `update_csv` stores the whole history of a series that is new to the file.
+  When the OECD added a country or renamed a code (the euro area went from
+  `EA20` to `EA` in the quarterly national accounts), the new series got the
+  two-year window only. It is now read from the file's first stored date in a
+  second download. With a `start` of your own, a warning names the series
+  instead. **Files to repair:** those in which a series begins about two years
+  before the run that added it: run `update_csv` once with `start` set to the
+  file's first date.
+- `update_csv` no longer leaves one series in two units. When the OECD
+  converts a series under an unchanged key (Bulgaria's accounts from lev to
+  euros, a new reference year for volumes), the converted series is read again
+  from the file's first date, and a warning names it. No extract of this
+  package is known to be mixed: the last such changes are older than its first
+  version.
+- `update_csv` no longer says "already up to date" when the query finds
+  nothing. A warning names every stored series that the query no longer finds,
+  also when it still finds others. The file and the returned frame are as
+  before.
 
 ### Changed
 

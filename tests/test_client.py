@@ -690,3 +690,132 @@ def test_update_csv_renews_projections(
     edition = client.data(_POLICY, tidy=True)
     assert list(_values(path).values()) == pytest.approx(edition["value"].tolist())
     assert flow.calls[1][1]["startPeriod"] == "2015-01-01"
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_completes_a_new_series(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, tidy: bool
+) -> None:
+    """This function checks that a series new to the file is fetched from the file's first date."""
+    flow = FakeFlow(_COLUMNS, [*_years("PRT", 1995, 2024), *_years("EA20", 1995, 2024)])
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=tidy)
+    flow.rows = [*_years("PRT", 1995, 2025), *_years("EA", 1990, 2025)]
+    changed = client.update_csv(path, _POLICY, tidy=tidy)
+    assert list(_values(path, "EA", tidy=tidy)) == list(range(1995, 2026))
+    assert len(changed) == 32  # the new area, and one more year of the old one
+    assert flow.calls[-1][0] == "EA.GDP"
+    assert flow.calls[-1][1]["startPeriod"] == "1995-01-01"
+    assert len(flow.calls) == 3
+    assert client.update_csv(path, _POLICY, tidy=tidy).empty
+    assert len(flow.calls) == 4  # nothing new: one download
+
+
+def test_an_explicit_start_that_cuts_a_new_series_is_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that a chosen start is kept, with a warning that names the series it cuts."""
+    flow = FakeFlow(_COLUMNS, _years("PRT", 1995, 2024))
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    flow.rows += _years("EA", 1995, 2024)
+    new = client.new_observations(path, _POLICY, start="2023", tidy=True)
+    assert len(new) == 2
+    assert "EA.GDP" in caplog.text
+    caplog.clear()
+    client.update_csv(path, _POLICY, start="2023", tidy=True)
+    assert list(_values(path, "EA")) == [2023, 2024]
+    assert len(flow.calls) == 3
+    assert "EA.GDP" in caplog.text
+    assert "start='1995-01-01'" in caplog.text
+    caplog.clear()
+    client.update_csv(path, _POLICY, start="1995", tidy=True)
+    assert list(_values(path, "EA")) == list(range(1995, 2025))
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_reads_a_converted_series_again(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    tidy: bool,
+) -> None:
+    """This function checks that a series moved to another currency is not stored half in each."""
+    old = [*_years("BGR", 2000, 2024, 1.95583, "BGN"), *_years("PRT", 2000, 2024)]
+    flow = FakeFlow(_COLUMNS, old)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=tidy)
+    flow.rows = [*_years("BGR", 2000, 2025), *_years("PRT", 2000, 2025)]
+    client.update_csv(path, _POLICY, tidy=tidy)
+    euros = client.data(_POLICY, "BGR.")["obs_value"].tolist()
+    assert list(_values(path, "BGR", tidy=tidy).values()) == pytest.approx(euros)
+    assert flow.calls[2][0] == "BGR.GDP"
+    assert "unit or base" in caplog.text
+    if not tidy:
+        assert set(pd.read_csv(path)["currency"]) == {"EUR"}
+
+
+def test_a_converted_series_that_lost_its_first_years_is_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that rows which only the old unit had are named in a warning."""
+    flow = FakeFlow(_COLUMNS, _years("BGR", 2000, 2024, 1.95583, "BGN"))
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY)
+    flow.rows = _years("BGR", 2005, 2025)
+    client.update_csv(path, _POLICY)
+    assert "5 stored rows of BGR.GDP" in caplog.text
+
+
+def test_ordinary_revisions_stay_one_download(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """This function checks that revised values alone do not make update_csv read a series again."""
+    rows = _years("PRT", 2000, 2024)
+    flow = FakeFlow(_COLUMNS, rows)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    revised = zip((2022, 2023, 2024), (1.002, 0.999, 1.01), strict=True)
+    flow.rows = [*rows[:-3], *(r for y, f in revised for r in _years("PRT", y, y, f))]
+    assert len(client.update_csv(path, _POLICY, tidy=True)) == 3
+    assert len(flow.calls) == 2
+
+
+def test_update_csv_reports_withdrawn_series(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that a file whose series the query no longer finds is not called up to date."""
+    caplog.set_level("INFO", logger="pyoecd")
+    flow = FakeFlow(_COLUMNS, [*_years("PRT", 1995, 2024), *_years("EA20", 1995, 2024)])
+    client = flow_client(monkeypatch, flow)
+    one, both = tmp_path / "one.csv", tmp_path / "both.csv"
+    client.update_csv(one, _POLICY, "EA20.GDP", tidy=True)
+    client.update_csv(both, _POLICY, tidy=True)
+    flow.rows = _years("PRT", 1995, 2025)
+    caplog.clear()
+    assert client.update_csv(one, _POLICY, "EA20.GDP", tidy=True).empty
+    assert "up to date" not in caplog.text
+    warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warned) == 1
+    assert "no longer finds" in warned[0]
+    assert "EA20.GDP" in warned[0]
+    caplog.clear()
+    assert len(client.update_csv(both, _POLICY, tidy=True)) == 1
+    assert "EA20.GDP" in caplog.text
+    assert "PRT.GDP" not in caplog.text
+    assert len(_values(both, "EA20")) == 30
+    caplog.clear()
+    client.update_csv(one, _POLICY, "EA20.GDP", tidy=True, end="2023")
+    assert "EA20.GDP" in caplog.text
+    # The file holds nothing in the window either: nothing was withdrawn.
+    caplog.clear()
+    client.update_csv(one, _POLICY, "EA20.GDP", tidy=True, start="2025")
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+    assert "left as it is" in caplog.text
