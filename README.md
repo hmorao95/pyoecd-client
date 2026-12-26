@@ -339,11 +339,11 @@ uv run pyoecd-client data OECD.SDD.STES,DSD_STES@DF_CLI USA.M.LI...AA...H --last
 uv run pyoecd-client update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.LI...AA...H --start 2000 --tidy
 ```
 
-`--dims` takes `DIMENSION=CODE` pairs separated by `;`. Printed long frames
-show the key, period, value (and its text, if any), status, unit and
-multiplier; `--out` writes every column and picks the format from the suffix
-(`.csv`, `.xlsx`, `.parquet`, `.json`). A failed command prints a one-line
-`Error: ...` and exits with code 1.
+`--dims` takes `DIMENSION=CODE` pairs separated by `;`, several codes joined with
+`+`; a dimension named twice is an error. Printed long frames show the key,
+period, value (and its text, if any), status, unit and multiplier; `--out` writes
+every column and picks the format from the suffix (`.csv`, `.xlsx`, `.parquet`,
+`.json`). A failed command prints a one-line `Error: ...` and exits with code 1.
 
 ## Logging
 

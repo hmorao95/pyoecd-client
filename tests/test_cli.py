@@ -125,6 +125,16 @@ def test_dims_parsing() -> None:
         cli_module._dims("REF_AREA")
 
 
+@pytest.mark.parametrize("name", ["REF_AREA", " ref_area "])
+def test_dims_refuse_a_name_given_twice(name: str) -> None:
+    """This function checks that a repeated dimension is an error that shows the form for several codes."""
+    text = name.strip()
+    with pytest.raises(
+        ValueError, match=rf"--dims names '{text}' twice.*'{text}=CODE1\+CODE2'"
+    ):
+        cli_module._dims(f"REF_AREA=USA;FREQ=M;{name}=DEU")
+
+
 def test_main_turns_errors_into_exit_code(
     cli: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
