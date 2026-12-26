@@ -12,8 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - `--dims` with the same dimension twice, such as `"REF_AREA=USA;REF_AREA=DEU"`,
   is an error. It kept the last one without a message (since 0.1.0), so the
   output lacked what was asked for first. Give several codes as
-  `"REF_AREA=USA+DEU"`. Output made with a repeated dimension lacks the codes of
-  the first one: run the command again.
+  `"REF_AREA=USA+DEU"`. **Files to make again:** output of a command with a
+  repeated dimension lacks every value but the last. Run the command again with
+  the codes joined by `+`. For a CSV kept with `update-csv`, add `--start` with
+  the first period you want: without it the missing series are read from the
+  file's first date only, and a series that begins earlier lacks its first
+  years without a message.
 
 ## [0.3.0] - 2026-12-26
 
