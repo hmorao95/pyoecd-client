@@ -3,6 +3,7 @@
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import builtins  # For hiding polars from imports
+import datetime as dt  # For a day as the end
 import json  # For reading back JSON records
 from pathlib import Path  # For the temporary output paths
 from typing import Any, cast  # For loose types and casts to API types
@@ -819,3 +820,87 @@ def test_update_csv_reports_withdrawn_series(
     client.update_csv(one, _POLICY, "EA20.GDP", tidy=True, start="2025")
     assert not [r for r in caplog.records if r.levelname == "WARNING"]
     assert "left as it is" in caplog.text
+
+
+# --------------------------------------------------------------------------- #
+# A day as the end
+# --------------------------------------------------------------------------- #
+_PERIODS = [
+    "PRT,A,2023,1", "PRT,A,2024,2", "PRT,A,2025,3",
+    "PRT,D,2024-05-31,1", "PRT,D,2024-06-01,2", "PRT,D,2024-06-02,3", "PRT,D,2024-12-31,4",
+    "PRT,D,2025-01-01,5", "PRT,D,2025-01-02,6",
+    "PRT,M,2024-04,1", "PRT,M,2024-05,2", "PRT,M,2024-06,3", "PRT,M,2024-07,4", "PRT,M,2025-01,5",
+    "PRT,Q,2024-Q1,1", "PRT,Q,2024-Q2,2", "PRT,Q,2024-Q3,3",
+    "PRT,W,2024-W22,1", "PRT,W,2024-W23,2", "PRT,W,2025-W01,3", "PRT,W,2025-W02,4",
+]  # fmt: skip
+
+
+def _ends(frame: pd.DataFrame) -> dict[str, str]:
+    """This function returns the last period of each frequency."""
+    return dict(zip(frame["freq"], frame["time_period"], strict=True))
+
+
+@pytest.mark.parametrize(
+    "end", [dt.date(2024, 6, 1), "2024-06-01", pd.Timestamp("2024-06-01")]
+)
+def test_a_day_as_end_keeps_the_periods_dated_up_to_it(
+    monkeypatch: pytest.MonkeyPatch, end: Any
+) -> None:
+    """This function checks that end keeps every row whose date is not later, whatever the frequency."""
+    flow = FakeFlow("REF_AREA,FREQ,TIME_PERIOD,OBS_VALUE", _PERIODS)
+    client = flow_client(monkeypatch, flow)
+    frame = client.data(_POLICY, end=end)
+    assert _ends(frame) == {
+        "A": "2024",
+        "D": "2024-06-01",
+        "M": "2024-06",
+        "Q": "2024-Q2",
+        "W": "2024-W22",
+    }
+    everything = client.data(_POLICY)
+    dated = everything[(everything["date"] <= pd.Timestamp("2024-06-01")).to_numpy()]
+    assert frame["key"].tolist() == dated["key"].tolist()
+    assert client.data(_POLICY, ".M", start=end, end=end)["time_period"].tolist() == [
+        "2024-06"
+    ]
+    last = everything["date"].max()
+    assert len(client.data(_POLICY, end=last)) == len(everything)
+
+
+def test_a_day_as_end_at_the_turn_of_the_year(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This function checks that a week that runs into the next year is kept, and later rows are not."""
+    client = flow_client(
+        monkeypatch, FakeFlow("REF_AREA,FREQ,TIME_PERIOD,OBS_VALUE", _PERIODS)
+    )
+    frame = client.data(_POLICY, end="2024-12-31")
+    assert _ends(frame) == {
+        "A": "2024",
+        "D": "2024-12-31",
+        "M": "2024-07",
+        "Q": "2024-Q3",
+        "W": "2025-W01",  # starts on 30 December 2024
+    }
+    assert client.data(_POLICY, end="1990-01-01").empty
+
+
+def test_a_day_as_end_with_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This function checks that first_n and last_n count the rows up to the end day."""
+    flow = FakeFlow("REF_AREA,FREQ,TIME_PERIOD,OBS_VALUE", _PERIODS)
+    client = flow_client(monkeypatch, flow)
+    end = dt.date(2024, 6, 1)
+    last = client.data(_POLICY, end=end, last_n=1)
+    assert _ends(last) == _ends(client.data(_POLICY, end=end))
+    assert len(last) == 5
+    assert client.data(_POLICY, ".M", end=end, last_n=2)["time_period"].tolist() == [
+        "2024-05",
+        "2024-06",
+    ]
+    assert client.data(_POLICY, ".M", end=end, first_n=1)["time_period"].tolist() == [
+        "2024-04"
+    ]
+    both = client.data(_POLICY, ".M", end=end, first_n=1, last_n=1)
+    assert both["time_period"].tolist() == ["2024-04", "2024-06"]
+    # A period label as the end goes to the service as it is.
+    client.data(_POLICY, ".M", end="2024-06", last_n=1)
+    assert flow.calls[-1][1]["endPeriod"] == "2024-06"
+    assert flow.calls[-1][1]["lastNObservations"] == "1"

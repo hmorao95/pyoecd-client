@@ -143,7 +143,11 @@ the OECD gives a year, it stands in an attribute such as `ref_period`.
 
 `start` and `end` take the same labels (or a `datetime.date`); both are
 inclusive, and a coarser label covers its whole period: `end="2025"` includes
-2025-Q4 and 2025-12. `parse_period(label)` does the conversion on its own.
+2025-Q4 and 2025-12. A day keeps the rows whose `date` lies within the bounds:
+`end=date(2025, 6, 1)` includes the month 2025-06, the quarter 2025-Q2 and the
+year 2025, which are dated 1 June, 1 April and 1 January. So the last `date` of
+a frame, used as `end`, returns the same rows. `parse_period(label)` does the
+conversion on its own.
 
 ### Units
 

@@ -167,7 +167,8 @@ Checked live on 5 December 2026 with eleven small, sequential requests.
   - `startPeriod`/`endPeriod` take `2015`, `2015-Q1`, `2015-01`,
     `2015-M01`, `2015-01-01` and the like. A period is served only when it
     lies wholly within the bounds: `2023-01-02` as the start leaves out the
-    year 2023 and its first quarter.
+    year 2023 and its first quarter, and `2024-06-01` as the end leaves out
+    June 2024 (the client asks further and drops the later rows).
   - Some 50 dataflows declare text values (`OBS_VALUE` holds `yes`, a name, a
     link) and some 60 have no `TIME_PERIOD` column; nine have neither numbers
     nor a period.

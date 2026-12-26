@@ -71,6 +71,7 @@ from pyoecd.frames import (
     _to_tidy,  # For the tidy shape
     _to_wide,  # For the wide shape
     _typed,  # For the long frame
+    _until,  # For the rows dated up to an end day
 )
 from pyoecd.incremental import (
     _apply_update,  # For merging into the stored CSV
@@ -99,7 +100,9 @@ from pyoecd.keys import (
     build_key,  # For building a key from values
 )
 from pyoecd.periods import (
+    _all_over_by,  # For how far to ask when the end is a day
     _bound,  # For checking start and end bounds
+    _end_day,  # For telling a day from a longer period
     _period_after,  # For the day after the end period
     parse_period,  # For the first day of the start period
 )
@@ -615,6 +618,11 @@ class OECD(BaseClient):
         """
         This method runs one data query and returns the typed long frame.
 
+        The service serves only periods that lie wholly within the bounds.
+        With a day as the end it would leave out the month, quarter or year
+        that contains the day, so the query reaches to the end of that year
+        and the rows dated after the day are dropped here.
+
         Values that are not numbers are announced by a warning in the log.
 
         Args:
@@ -650,6 +658,12 @@ class OECD(BaseClient):
                 f"(see {_RESTRICTED_PAGE}); use start/end instead."
             )
             raise ValueError(msg)
+        if day := _end_day(hi):
+            reach = _all_over_by(day)
+            hi = reach.isoformat()
+            if lasts:
+                # A series has at most one observation a day after the end.
+                lasts = str(int(lasts) + (reach - day).days)
         params = [("format", "csvfilewithlabels" if labels else "csvfile")]
         for name, value in (
             ("startPeriod", lo),
@@ -663,6 +677,8 @@ class OECD(BaseClient):
             f"data/{ref.data_ref()}/{text_key}", params, missing_ok=True
         )
         frame, _ = _typed(body, keep_text=keep_text)
+        if day:
+            frame = _until(frame, day, int(first_n or 0), int(last_n or 0))
         _log.info("%s/%s: fetched %d rows", ref.id, text_key, len(frame))
         if texts := int(_texts(frame).sum()):
             _log.warning(
@@ -745,7 +761,9 @@ class OECD(BaseClient):
 
         A query that matches nothing returns an empty frame. Both period
         bounds are inclusive; a coarser label covers its whole period
-        (``end="2024"`` includes 2024-Q4 and 2024-12).
+        (``end="2024"`` includes 2024-Q4 and 2024-12). A day as ``end`` keeps
+        the rows dated up to it: 1 June 2024 includes the month 2024-06, the
+        quarter 2024-Q2 and the year 2024, whose dates are not later.
 
         Each call is one download, counted against the OECD's 60 an hour. A
         bare dataflow id or a mapping key adds one structure request the

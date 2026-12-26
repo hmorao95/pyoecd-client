@@ -21,6 +21,7 @@ from pyoecd.exceptions import OECDError  # For a body that is not SDMX-CSV
 from pyoecd.periods import _period_start  # For dating each period label
 
 if TYPE_CHECKING:
+    import datetime as dt  # For the end day's type
     from collections.abc import Sequence  # For the header row in annotations
 
 # The columns the long frame always has besides the dimensions and attributes.
@@ -210,6 +211,34 @@ def _texts(frame: pd.DataFrame) -> pd.Series:
         return pd.Series(data=False, index=frame.index)
     words = frame[_TEXT].astype("string").str.strip().str.lower().fillna("")
     return frame[_VALUE].isna() & ~words.isin(["", "nan"]).astype(bool)
+
+
+def _until(
+    frame: pd.DataFrame, day: dt.date, first_n: int, last_n: int
+) -> pd.DataFrame:
+    """
+    This function keeps the rows of a long frame dated up to a day.
+
+    Args:
+        frame (pd.DataFrame): A typed long frame, sorted by key and date.
+        day (dt.date): The last day.
+        first_n (int): With ``last_n``, also keep this many rows per series
+            from the first; 0 for none.
+        last_n (int): Keep this many rows per series from the last one up to
+            the day; 0 for all.
+
+    Returns:
+        pd.DataFrame: The rows (a row without a date is kept).
+    """
+    if frame.empty:
+        return frame
+    frame = frame[~(frame[_DATE] > pd.Timestamp(day))]
+    if last_n:
+        series = frame.groupby(_KEY)
+        from_first = series.cumcount()
+        from_last = series.cumcount(ascending=False)
+        frame = frame[(from_last < last_n) | (from_first < first_n)]
+    return frame.reset_index(drop=True)
 
 
 def _cell(value: object) -> str:

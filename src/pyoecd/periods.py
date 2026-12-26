@@ -118,6 +118,38 @@ def _period_after(label: str) -> pd.Timestamp:
     return start + length
 
 
+def _end_day(end: str | None) -> dt.date | None:
+    """
+    This function returns the day of an end bound given as a full date.
+
+    Args:
+        end (str | None): The end, already checked (see :func:`_bound`).
+
+    Returns:
+        dt.date | None: The day; ``None`` for no end, a year, quarter, month
+        or week, and a day of the year 9999 (which stands for no end).
+    """
+    if end is None or not _DAY.match(end):
+        return None
+    day = dt.date.fromisoformat(end)
+    return day if day.year < dt.MAXYEAR else None
+
+
+def _all_over_by(day: dt.date) -> dt.date:
+    """
+    This function returns a day by which every period begun by ``day`` has ended.
+
+    Args:
+        day (dt.date): A day.
+
+    Returns:
+        dt.date: 6 January of the next year: a year, half-year, quarter or
+        month ends with the year, and an ISO week that begins on 31 December
+        ends on 6 January.
+    """
+    return dt.date(day.year + 1, 1, 6)
+
+
 def _bound(value: str | dt.date | None, name: str) -> str | None:
     """
     This function checks a ``start``/``end`` argument and returns it as the service expects it.

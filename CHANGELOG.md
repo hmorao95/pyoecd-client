@@ -58,6 +58,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   nothing. A warning names every stored series that the query no longer finds,
   also when it still finds others. The file and the returned frame are as
   before.
+- A day as `end` (a `datetime.date`, a timestamp or `"2024-06-01"`) includes
+  the month, quarter, half-year or year whose `date` is not later than that
+  day, with `last_n` as well. The OECD serves only periods that end by the
+  day, so `end=date(2024, 6, 1)` stopped at May in monthly data, and the same
+  date as `start` and `end` returned nothing, although both bounds are
+  documented as inclusive. **This changes answers:** annual data with
+  `end=date(2024, 6, 30)` now include 2024. Use a label (`end="2023"`) to
+  keep whole periods only. Extracts written with a day as `end` may lack
+  their last period: fetch them again.
 
 ### Changed
 
