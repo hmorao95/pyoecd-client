@@ -44,7 +44,7 @@ from pyoecd.keys import (
 from pyoecd.periods import parse_period  # For re-exporting the period parser
 from pyoecd.structure import Availability  # For re-exporting the availability record
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = [
     "BASE_URL",

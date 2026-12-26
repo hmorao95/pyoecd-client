@@ -1,6 +1,6 @@
 [project]
 name = "pyoecd-client"
-version = "0.3.0"
+version = "0.3.1"
 description = "Python wrapper for the OECD Data Explorer API (SDMX): search dataflows, describe their dimensions and codes, and fetch OECD statistics as typed, wide or tidy time series, within the OECD's 60 downloads an hour."
 readme = "README.md"
 requires-python = ">=3.12"
