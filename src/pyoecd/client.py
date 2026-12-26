@@ -64,14 +64,33 @@ from wrapkit.io import write_frame  # For writing extracts to files
 from wrapkit.log import package_logger  # For the package's logger
 
 from pyoecd.exceptions import BotChallengeError, OECDError  # For the service's errors
-from pyoecd.frames import _to_tidy, _to_wide, _typed  # For building the returned frames
+from pyoecd.frames import (
+    _TEXT,  # For naming the text column in a warning
+    _TIDY_TEXT,  # For its name in the tidy shape
+    _texts,  # For counting the values that are not numbers
+    _to_tidy,  # For the tidy shape
+    _to_wide,  # For the wide shape
+    _typed,  # For the long frame
+    _until,  # For the rows dated up to an end day
+)
 from pyoecd.incremental import (
     _apply_update,  # For merging into the stored CSV
     _checked,  # For checking the stored extract's shape
+    _checked_text,  # For checking it has a column for text values
+    _cut_short,  # For the series that need more than the look-back window
+    _dates,  # For the stored extract's first date
+    _keeps_text,  # For whether the extract has a column for text values
     _key_value,  # For the key and compared columns
+    _left_behind,  # For stored rows that stay in an old unit
     _lookback_start,  # For where the look-back window starts
+    _names,  # For naming series in a log message
     _no_wide,  # For refusing the wide shape
     _numeric,  # For the value columns read as numbers
+    _series,  # For the series of each row
+    _series_key,  # For asking for several series at once
+    _stored_rows,  # For reading the stored extract
+    _warn_cut_short,  # For reporting series that a chosen start cuts
+    _withdrawn,  # For stored series the query no longer finds
 )
 from pyoecd.keys import (
     _Flow,  # For dataflow references
@@ -81,7 +100,9 @@ from pyoecd.keys import (
     build_key,  # For building a key from values
 )
 from pyoecd.periods import (
+    _all_over_by,  # For how far to ask when the end is a day
     _bound,  # For checking start and end bounds
+    _end_day,  # For telling a day from a longer period
     _period_after,  # For the day after the end period
     parse_period,  # For the first day of the start period
 )
@@ -145,6 +166,7 @@ _RETRY_POLICY = RetryPolicy(max_retries=2, statuses=frozenset({500, 502, 503, 50
 
 # Days re-fetched before the earliest last stored date on an update. Most
 # OECD datasets are revised once or twice a year, so two years covers them.
+# Every 365 days count as one calendar year (see _lookback_start).
 _LOOKBACK_DAYS = 730
 
 # The body of a 404 that means "the query matched nothing".
@@ -591,9 +613,17 @@ class OECD(BaseClient):
         first_n: int | None = None,
         last_n: int | None = None,
         labels: bool = True,
+        keep_text: bool = False,
     ) -> pd.DataFrame:
         """
         This method runs one data query and returns the typed long frame.
+
+        The service serves only periods that lie wholly within the bounds.
+        With a day as the end it would leave out the month, quarter or year
+        that contains the day, so the query reaches to the end of that year
+        and the rows dated after the day are dropped here.
+
+        Values that are not numbers are announced by a warning in the log.
 
         Args:
             flow (str): The dataflow.
@@ -605,6 +635,8 @@ class OECD(BaseClient):
             last_n (int | None): At most this many observations per series,
                 from the latest.
             labels (bool): Ask for the labels of the codes as well.
+            keep_text (bool): Return ``obs_value_text`` even when every value
+                is a number.
 
         Returns:
             pd.DataFrame: The rows.
@@ -626,6 +658,12 @@ class OECD(BaseClient):
                 f"(see {_RESTRICTED_PAGE}); use start/end instead."
             )
             raise ValueError(msg)
+        if day := _end_day(hi):
+            reach = _all_over_by(day)
+            hi = reach.isoformat()
+            if lasts:
+                # A series has at most one observation a day after the end.
+                lasts = str(int(lasts) + (reach - day).days)
         params = [("format", "csvfilewithlabels" if labels else "csvfile")]
         for name, value in (
             ("startPeriod", lo),
@@ -638,8 +676,16 @@ class OECD(BaseClient):
         body = self._request(
             f"data/{ref.data_ref()}/{text_key}", params, missing_ok=True
         )
-        frame, _ = _typed(body)
+        frame, _ = _typed(body, keep_text=keep_text)
+        if day:
+            frame = _until(frame, day, int(first_n or 0), int(last_n or 0))
         _log.info("%s/%s: fetched %d rows", ref.id, text_key, len(frame))
+        if texts := int(_texts(frame).sum()):
+            _log.warning(
+                "%s/%s: %d of %d values are not numbers; they are kept as "
+                "published in the column %s (%s in the tidy shape)",
+                ref.id, text_key, texts, len(frame), _TEXT, _TIDY_TEXT,
+            )  # fmt: skip
         return frame
 
     @overload
@@ -700,6 +746,14 @@ class OECD(BaseClient):
         ``decimals``, ...), all as text under the OECD's ids in lower case.
         Rows are sorted by key, then date.
 
+        Some dataflows publish text (yes or no, a name, a link, a customs
+        code). When an answer holds a value that is not a number, the frame
+        has one more column with every value as published: ``obs_value_text``
+        next to ``obs_value``, or ``value_text`` in the tidy shape. In the
+        wide shape such a series is a column of text. A few dataflows (time
+        use, teachers' salaries) have no time dimension: their
+        ``time_period`` and ``date`` are empty.
+
         ``wide=True`` pivots to ``date`` plus one column per series key;
         ``tidy=True`` returns the long shape shared with the other wrappers:
         ``date``, the key's dimensions, ``value`` and ``unit``
@@ -707,7 +761,9 @@ class OECD(BaseClient):
 
         A query that matches nothing returns an empty frame. Both period
         bounds are inclusive; a coarser label covers its whole period
-        (``end="2024"`` includes 2024-Q4 and 2024-12).
+        (``end="2024"`` includes 2024-Q4 and 2024-12). A day as ``end`` keeps
+        the rows dated up to it: 1 June 2024 includes the month 2024-06, the
+        quarter 2024-Q2 and the year 2024, whose dates are not later.
 
         Each call is one download, counted against the OECD's 60 an hour. A
         bare dataflow id or a mapping key adds one structure request the
@@ -773,6 +829,28 @@ class OECD(BaseClient):
         """
         options = {k: v for k, v in kwargs.items() if k != "as_polars"}
         return self.data(flow, key, **options, as_polars=False)
+
+    def _extract(
+        self, flow: str, key: KeySpec, kwargs: Mapping[str, Any], *, keep_text: bool
+    ) -> pd.DataFrame:
+        """
+        This method fetches rows in the shape of a stored extract, long or tidy.
+
+        Args:
+            flow (str): The dataflow.
+            key (KeySpec): The key.
+            kwargs (Mapping[str, Any]): Further :meth:`data` arguments;
+                ``wide`` and ``as_polars`` are ignored.
+            keep_text (bool): Return the values as published even when every
+                one is a number, for an extract that has the column.
+
+        Returns:
+            pd.DataFrame: The rows.
+        """
+        shape = {"tidy", "wide", "as_polars"}
+        options = {k: v for k, v in kwargs.items() if k not in shape}
+        long = self._fetch_long(flow, key, **options, keep_text=keep_text)
+        return _to_tidy(long) if kwargs.get("tidy") else long
 
     # ------------------------------------------------------------------ #
     # Export
@@ -906,7 +984,7 @@ class OECD(BaseClient):
         """
         tidy = bool(kwargs.get("tidy"))
         _no_wide(kwargs)
-        fresh = self._fetch(flow, key, kwargs)
+        fresh = self._extract(flow, key, kwargs, keep_text=_keeps_text(existing))
         if fresh.empty:
             return fresh
         keys, values = _key_value(fresh, tidy=tidy)
@@ -917,7 +995,9 @@ class OECD(BaseClient):
                 if isinstance(existing, pd.DataFrame)
                 else existing
             )
-            _checked(prior, source, tidy=tidy)
+            _checked_text(_checked(prior, source, tidy=tidy), fresh, source)
+            added, converted = _cut_short(prior, fresh, _first_day(kwargs), tidy=tidy)
+            _warn_cut_short(source, prior, [*added, *converted])
         new = select_new(
             fresh, prior, keys, values, include_revisions=include_revisions
         )
@@ -937,8 +1017,14 @@ class OECD(BaseClient):
         This method updates a CSV incrementally with new and revised observations.
 
         On the first run the full extract is written. Later runs re-fetch a
-        look-back window: from ``lookback_days`` (730 by default) before the
-        earliest of the series' last stored dates. The rows are upserted on
+        look-back window: from ``lookback_days`` (730 by default, two calendar
+        years) before the earliest of the series' last stored dates. A file
+        that holds projections (periods later than the day it was last
+        written) is re-read from its first date, since a new edition revises
+        all of it. So is a series that is new to the file, or whose unit,
+        currency or base year has changed: a second download reads those
+        series from the file's first date. A warning in the log names the
+        stored series that the query no longer finds. The rows are upserted on
         the key (series key and date; in the tidy shape the dimensions and
         date): new rows are appended, changed values overwrite stale ones,
         and stored history is kept. An unchanged file is left untouched. An
@@ -948,7 +1034,8 @@ class OECD(BaseClient):
         run: a stored file with other columns (labels switched on or off, for
         example) raises ``wrapkit.incremental.SchemaChangeError``.
 
-        Each run is one download. To save it when nothing changed, check
+        Each run is one download, or two when series have to be read from the
+        file's first date. To save it when nothing changed, check
         :meth:`last_updated` first.
 
         Args:
@@ -956,32 +1043,126 @@ class OECD(BaseClient):
             flow (str): The dataflow.
             key (KeySpec): The key.
             lookback_days (int): Days re-fetched before the earliest of the
-                series' last stored dates.
+                series' last stored dates; every 365 days are one calendar
+                year.
             **kwargs (Any): Further :meth:`data` arguments (``start``,
                 ``end``, ``tidy``, ``labels``, ...); not ``wide``.
 
         Returns:
-            pd.DataFrame: The rows newly added or revised; empty when the file
-            was already up to date.
+            pd.DataFrame: The rows newly added or revised; empty when nothing
+            changed or the query found nothing.
         """
         path = Path(path)
         tidy = bool(kwargs.get("tidy"))
         _no_wide(kwargs)
-        options = {k: v for k, v in kwargs.items() if k not in {"tidy", "as_polars"}}
+        options = dict(kwargs)
         stored = path.exists() and path.stat().st_size > 0
         if stored and options.get("start") is None:
             options["start"] = _lookback_start(path, lookback_days, tidy=tidy)
-        long = self.data(flow, key, **options)
-        fresh = _to_tidy(long) if tidy else long
+        fresh = self._extract(flow, key, options, keep_text=_keeps_text(path))
+        if stored:
+            chosen = kwargs.get("start") is not None
+            fresh = self._completed(path, flow, fresh, options, chosen=chosen)
         if fresh.empty:
             # Nothing fetched: a first run writes no file, a later one leaves
             # the stored file as it is.
             if stored:
-                _log.info("%s is already up to date", path)
+                _log.info("No observations found; %s is left as it is", path)
             else:
                 _log.info("Nothing to write to %s", path)
             return fresh
         return _apply_update(path, fresh, tidy=tidy, stored=stored)
+
+    def _completed(
+        self,
+        path: Path,
+        flow: str,
+        fresh: pd.DataFrame,
+        options: Mapping[str, Any],
+        *,
+        chosen: bool,
+    ) -> pd.DataFrame:
+        """
+        This method adds what the rows of a look-back window miss about a stored extract.
+
+        Series that are new to the file, or that the OECD moved to another
+        unit, currency or base year, are fetched once more from the file's
+        first date: the window alone would store a cut history, or one series
+        in two units. Stored series that the query no longer finds are named
+        in a warning.
+
+        Args:
+            path (Path): The stored CSV.
+            flow (str): The dataflow.
+            fresh (pd.DataFrame): The rows of the window.
+            options (Mapping[str, Any]): The :meth:`data` arguments they were
+                fetched with.
+            chosen (bool): Whether the caller chose the start. It is then
+                kept, and a warning names the series it cuts.
+
+        Returns:
+            pd.DataFrame: The rows to store.
+        """
+        tidy = bool(options.get("tidy"))
+        prior = _checked_text(
+            _checked(_stored_rows(path), path, tidy=tidy), fresh, path
+        )
+        start = _first_day(options)
+        end = _bound(options.get("end"), "end")
+        after = _period_after(end) if end else None
+        if gone := _withdrawn(prior, fresh, (start, after), tidy=tidy):
+            _log.warning(
+                "The query no longer finds these series of %s: %s. The file keeps "
+                "their rows as they are. If the OECD renamed a code, ask for the "
+                "new one (codes() lists them). Delete the rows of these series "
+                "from the file to end this warning.",
+                path, _names(gone),
+            )  # fmt: skip
+        new, converted = _cut_short(prior, fresh, start, tidy=tidy)
+        wanted = [*new, *converted]
+        if chosen:
+            _warn_cut_short(path, prior, wanted)
+        if chosen or not wanted:
+            return fresh
+        first = _dates(prior).min().date()
+        if new:
+            _log.info(
+                "Series new to %s: %s. Reading them from %s on",
+                path, _names(new), first,
+            )  # fmt: skip
+        if converted:
+            _log.warning(
+                "Series of %s with another unit or base, or whose values all moved "
+                "by one factor: %s. Reading them again from %s on",
+                path, _names(converted), first,
+            )  # fmt: skip
+        more = self._extract(
+            flow, _series_key(wanted), {**options, "start": first},
+            keep_text=_keeps_text(path),
+        )  # fmt: skip
+        more = more[_series(more, tidy=tidy).isin(wanted)]
+        fresh = pd.concat([fresh, more], ignore_index=True)
+        if left := _left_behind(prior, fresh, converted, tidy=tidy):
+            _log.warning(
+                "%d stored rows of %s are not in the OECD's answer and stay in "
+                "the old unit or base",
+                len(left), _names(sorted(set(left))),
+            )  # fmt: skip
+        return fresh
+
+
+def _first_day(options: Mapping[str, Any]) -> pd.Timestamp | None:
+    """
+    This function returns the first day that the ``start`` of a query asks for.
+
+    Args:
+        options (Mapping[str, Any]): The :meth:`OECD.data` arguments.
+
+    Returns:
+        pd.Timestamp | None: The day, or ``None`` without a start.
+    """
+    label = _bound(options.get("start"), "start")
+    return parse_period(label) if label else None
 
 
 def _count(value: int | None, name: str) -> str | None:

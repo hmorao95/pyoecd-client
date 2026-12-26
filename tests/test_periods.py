@@ -51,3 +51,13 @@ def test_bounds() -> None:
     with pytest.raises(ValueError, match=r"end='June' is not a period"):
         periods._bound("June", "end")
     assert periods._period_after("2024-Q4") == pd.Timestamp("2025-01-01")
+
+
+def test_end_day() -> None:
+    """This function checks that only a full date counts as an end day, and how far the query then reaches."""
+    assert periods._end_day("2024-06-01") == dt.date(2024, 6, 1)
+    assert periods._end_day("2024-06") is None
+    assert periods._end_day(None) is None
+    assert periods._end_day("9999-12-31") is None  # "no end": sent as it is
+    # The ISO week that begins on 31 December 2018 ends on 6 January 2019.
+    assert periods._all_over_by(dt.date(2018, 12, 31)) == dt.date(2019, 1, 6)

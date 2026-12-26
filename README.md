@@ -38,6 +38,9 @@ This wrapper handles the service's habits for you:
   with each code's label and every attribute. Period labels (`2024`,
   `2024-S1`, `2024-Q3`, `2024-07`, `2024-W27`, `2024-07-01`) become dates at
   the period start.
+- Keeps **values that are not numbers**. Some dataflows publish text (yes or
+  no, names, links, customs codes); it stands in a column of its own next to
+  the numbers.
 - Also offers a **wide frame** (one column per series) and the **tidy long
   shape** shared by these wrappers (`date`, the key's dimensions, `value`,
   `unit`), plus polars output.
@@ -134,9 +137,17 @@ against the code lists, with a hint when only the case differs.
 | weekly | `2026-W43` | 2026-10-19 (the ISO week's Monday) |
 | daily | `2026-11-03` | 2026-11-03 |
 
+A few dataflows have no time dimension (time use, teachers' salaries, the
+value of a statistical life). Their `time_period` and `date` are empty; where
+the OECD gives a year, it stands in an attribute such as `ref_period`.
+
 `start` and `end` take the same labels (or a `datetime.date`); both are
 inclusive, and a coarser label covers its whole period: `end="2025"` includes
-2025-Q4 and 2025-12. `parse_period(label)` does the conversion on its own.
+2025-Q4 and 2025-12. A day keeps the rows whose `date` lies within the bounds:
+`end=date(2025, 6, 1)` includes the month 2025-06, the quarter 2025-Q2 and the
+year 2025, which are dated 1 June, 1 April and 1 January. So the last `date` of
+a frame, used as `end`, returns the same rows. `parse_period(label)` does the
+conversion on its own.
 
 ### Units
 
@@ -145,6 +156,12 @@ OECD dataflows carry `UNIT_MEASURE` (a dimension or an attribute: `USD`,
 millions). The values are as published, not scaled. The tidy `unit` folds the
 two codes together: `USD millions`, `IX`. The long frame keeps both codes
 and their labels.
+
+In the national accounts the national currency has one code for every country,
+`XDC`. Which currency that is, and the reference year of a volume, stand in
+attributes (`currency`, `base_per`, `ref_year_price`) that only the long frame
+has. Use it when these matter: a tidy `unit` of `XDC millions` does not say
+whether Bulgaria is in lev or in euros.
 
 ## Output shapes
 
@@ -159,14 +176,23 @@ use the OECD's ids in lower case:
 | `ref_area`, `ref_area_label`, ... | each dimension's code and label, as text |
 | `time_period` | the period label as published |
 | `date` | the period start (`datetime64[ns]`) |
-| `obs_value` | float |
+| `obs_value` | float; empty where the value is not a number |
+| `obs_value_text` | every value as published, as text; only when some value is not a number |
 | `obs_status`, `obs_status_label`, `unit_mult`, ... | each attribute's code and label, as text |
 
 `labels=False` asks for the codes only (`format=csvfile`), a smaller answer.
 
+Most dataflows publish numbers only, and then there is no `obs_value_text`.
+About 50 of them publish text: export restrictions on critical raw materials,
+services trade restrictiveness policies, tax rules, regulatory governance and
+others. For these, read `obs_value_text`: it also keeps codes that look like
+numbers as they are spelled (`0202300000`). A warning in the log says how many
+values are not numbers.
+
 ### Wide output
 
-`wide=True` gives `date` plus one float column per series key.
+`wide=True` gives `date` plus one float column per series key. A series with a
+value that is not a number is a column of text, as published.
 
 ### Tidy output
 
@@ -178,6 +204,7 @@ use the OECD's ids in lower case:
 | the key's dimensions | `ref_area`, `freq`, `measure`, ... (string codes) |
 | `value` | float |
 | `unit` | `UNIT_MEASURE` with `UNIT_MULT` folded in (`USD millions`), or `<NA>` |
+| `value_text` | every value as published; only when some value is not a number |
 
 Rows are sorted by the dimensions, then date.
 
@@ -193,18 +220,42 @@ returns a `polars.DataFrame` in any shape.
 - The first run writes the full extract (from `start`, if given).
 - Later runs re-fetch a look-back window. It starts `lookback_days` (730 by
   default) before the earliest of the series' last stored dates, so a series
-  that lags the others is re-read too. Most OECD datasets are revised once or
+  that lags the others is re-read too. Every 365 days are one calendar year,
+  so 730 days are two whole years. Most OECD datasets are revised once or
   twice a year. Pass `start` to choose the window yourself, or a larger
   `lookback_days` for older revisions.
+- A file that holds projections (the Economic Outlook, population
+  projections) is re-read from its first stored date, whatever
+  `lookback_days` is: a new edition revises the projections and the years
+  before them. Projections are periods later than the day the file was last
+  written. An explicit `start` still wins, and then the years before it stay
+  as they are.
+- A series that is new in the answer (a country the OECD added, a code it
+  renamed) is read from the file's first stored date, in a second download
+  a minute after the first. So is a series that the OECD moved to another unit,
+  currency or base year under the same key: the file then holds the whole
+  series in the new one. The long shape shows such a change in its
+  attributes; in the tidy shape it is recognised when at least three values
+  in the window all moved by one factor. An ordinary revision that looks like
+  this costs a second download and does no harm. If you chose `start`
+  yourself, it is kept and a warning in the log names the series it cuts.
+- Stored series that the query no longer finds keep their rows, and a warning
+  names them on every run: the OECD may have renamed or withdrawn a code. Ask
+  for the new code, and delete the old rows from the file to end the warning.
+  A series that has merely ended, and that the OECD still serves, gives none.
 - Rows are upserted on the series key and date (in the tidy shape, the
   dimensions and date). A file with nothing to change is left untouched.
 - The update is wrapkit's `update_frame`, so the file is sorted by that key
   and has the same bytes on every run. A stored file with other columns
   (labels switched on or off, other dimensions) raises
   `wrapkit.incremental.SchemaChangeError` instead of mixing rows.
+- An extract without the column of text values (made by version 0.2.0 or
+  earlier) raises a `ValueError` when the OECD sends text for it: delete it and
+  fetch it again.
 
-Each run is one download. To save it, check `last_updated()` first and run
-the update only when the dataflow changed since your last run:
+Each run is one download, or two when series are read from the first date. To
+save it, check `last_updated()` first and run the update only when the
+dataflow changed since your last run:
 
 ```python
 last_run = pd.Timestamp("2026-11-01", tz="UTC")  # kept by your script
@@ -289,17 +340,18 @@ uv run pyoecd-client update-csv cli.csv OECD.SDD.STES,DSD_STES@DF_CLI USA+DEU.M.
 ```
 
 `--dims` takes `DIMENSION=CODE` pairs separated by `;`. Printed long frames
-show the key, period, value, status, unit and multiplier; `--out` writes
-every column and picks the format from the suffix (`.csv`, `.xlsx`,
-`.parquet`, `.json`). A failed command prints a one-line `Error: ...` and
-exits with code 1.
+show the key, period, value (and its text, if any), status, unit and
+multiplier; `--out` writes every column and picks the format from the suffix
+(`.csv`, `.xlsx`, `.parquet`, `.json`). A failed command prints a one-line
+`Error: ...` and exits with code 1.
 
 ## Logging
 
 The library logs to the `pyoecd` logger and stays silent until you attach a
 handler. Requests and throttle sleeps go out at `DEBUG`; retries after a 5xx
-answer at `WARNING`; one summary line per fetch, export or incremental update
-at `INFO`.
+answer, values that are not numbers, and series that an update no longer
+finds, finds converted or stores without their first years at `WARNING`; one
+summary line per fetch, export or incremental update at `INFO`.
 
 ```python
 import logging

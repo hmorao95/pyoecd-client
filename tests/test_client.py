@@ -3,6 +3,7 @@
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import builtins  # For hiding polars from imports
+import datetime as dt  # For a day as the end
 import json  # For reading back JSON records
 from pathlib import Path  # For the temporary output paths
 from typing import Any, cast  # For loose types and casts to API types
@@ -20,9 +21,11 @@ from fakes import (
     CLI,  # For the leading indicators dataflow id
     CLI_KEY,  # For its series key
     DIMS,  # For its dimension ids
+    FakeFlow,  # For a dataflow that applies the query
     FakeOecd,  # For the fake service
     FakeResponse,  # For queued fake answers
     FakeSession,  # For a session answering from a queue
+    flow_client,  # For a client on such a dataflow
     load_fixture,  # For editing the fixture messages
     session_client,  # For a client on a fake session
 )
@@ -553,3 +556,397 @@ def test_update_csv_tidy_and_errors(client: OECD, tmp_path: Path) -> None:
     assert client.update_csv(empty, CLI, "XXX.M.LI...AA...H").empty
     assert not empty.exists()
     assert client.update_csv(path, CLI, "XXX.M.LI...AA...H", tidy=True).empty
+
+
+# --------------------------------------------------------------------------- #
+# Text values and dataflows without a time dimension
+# --------------------------------------------------------------------------- #
+_POLICY = "OECD.X,DSD_POLICY@DF_POLICY"
+_POLICY_COLUMNS = "REF_AREA,FIELD,TIME_PERIOD,OBS_VALUE,OBS_STATUS"
+_POLICY_ROWS = [
+    "PRT,TEMP,2023,no,A",
+    "PRT,TEMP,2024,no,A",
+    "PRT,CODE,2023,0202,A",
+    "PRT,CODE,2024,0203,A",
+]
+
+
+def test_text_values_are_reported(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that values which are not numbers are kept and announced by a warning."""
+    client = flow_client(monkeypatch, FakeFlow(_POLICY_COLUMNS, _POLICY_ROWS))
+    frame = client.data(_POLICY)
+    assert frame["obs_value_text"].tolist() == ["0202", "0203", "no", "no"]
+    assert "2 of 4 values are not numbers" in caplog.text
+    assert "obs_value_text" in caplog.text
+    polars = client.data(_POLICY, tidy=True, as_polars=True)
+    assert polars["value_text"].to_list() == ["0202", "0203", "no", "no"]
+    caplog.clear()
+    assert "obs_value_text" not in client.data(_POLICY, ".CODE").columns
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_keeps_text_values(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, tidy: bool
+) -> None:
+    """This function checks that a changed text is a revision and that the text column outlives an answer of numbers."""
+    flow = FakeFlow(_POLICY_COLUMNS, _POLICY_ROWS)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "policy.csv"
+    column = "value_text" if tidy else "obs_value_text"
+    assert len(client.update_csv(path, _POLICY, tidy=tidy)) == 4
+    assert client.update_csv(path, _POLICY, tidy=tidy).empty
+    prior = client.data(_POLICY, tidy=tidy)
+    flow.rows = [*_POLICY_ROWS[:1], "PRT,TEMP,2024,yes,A", *_POLICY_ROWS[2:]]
+    assert client.new_observations(prior, _POLICY, tidy=tidy)[column].tolist() == [
+        "yes"
+    ]
+    changed = client.update_csv(path, _POLICY, tidy=tidy)
+    assert changed[column].tolist() == ["yes"]
+    # Only numbers in the answer: the column is still there, codes as published.
+    flow.rows = ["PRT,CODE,2024,0204,A"]
+    assert client.new_observations(path, _POLICY, tidy=tidy)[column].tolist() == [
+        "0204"
+    ]
+    client.update_csv(path, _POLICY, tidy=tidy)
+    assert pd.read_csv(path, dtype=str)[column].tolist() == [
+        "0202",
+        "0204",
+        "no",
+        "yes",
+    ]
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_a_file_without_its_text_values_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, tidy: bool
+) -> None:
+    """This function checks that a file stored without the text of its values is not updated half-way."""
+    flow = FakeFlow(_POLICY_COLUMNS, _POLICY_ROWS)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "policy.csv"
+    column = "value_text" if tidy else "obs_value_text"
+    client.data(_POLICY, tidy=tidy).drop(columns=column).to_csv(path, index=False)
+    written = path.read_bytes()
+    with pytest.raises(ValueError, match=f"no '{column}' column.*fetch it again"):
+        client.update_csv(path, _POLICY, tidy=tidy)
+    assert path.read_bytes() == written
+    with pytest.raises(ValueError, match=f"no '{column}' column"):
+        client.new_observations(path, _POLICY, tidy=tidy)
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_without_a_time_dimension(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, tidy: bool
+) -> None:
+    """This function checks that a dataflow without periods is written, revised and extended by series."""
+    flow = FakeFlow("REF_AREA,SEX,OBS_VALUE,REF_PERIOD", ["PRT,F,1.5,2024", "PRT,M,2.5,2024"])  # fmt: skip
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "use.csv"
+    assert len(client.update_csv(path, _POLICY, tidy=tidy)) == 2
+    assert client.update_csv(path, _POLICY, tidy=tidy).empty
+    flow.rows = ["PRT,F,1.6,2025", "PRT,M,2.5,2024", "ESP,F,3.5,2025"]
+    assert len(client.update_csv(path, _POLICY, tidy=tidy)) == 2
+    assert "startPeriod" not in flow.calls[-1][1]
+    stored = pd.read_csv(path)
+    assert stored["value" if tidy else "obs_value"].tolist() == [3.5, 1.6, 2.5]
+
+
+# --------------------------------------------------------------------------- #
+# What an update reads again
+# --------------------------------------------------------------------------- #
+_COLUMNS = "REF_AREA,MEASURE,TIME_PERIOD,OBS_VALUE,UNIT_MEASURE,CURRENCY"
+
+
+def _years(
+    area: str, first: int, last: int, factor: float = 1.0, currency: str = "EUR"
+) -> list[str]:
+    """This function returns made-up annual rows of one area."""
+    return [
+        f"{area},GDP,{y},{round((1000 + (y - 1990) ** 2) * factor, 4)},XDC,{currency}"
+        for y in range(first, last + 1)
+    ]
+
+
+def _values(path: Path, area: str = "PRT", *, tidy: bool = True) -> dict[int, float]:
+    """This function returns the stored values of one area by year."""
+    stored = pd.read_csv(path, parse_dates=["date"])
+    mine = stored[stored["ref_area"].eq(area).to_numpy()]
+    column = "value" if tidy else "obs_value"
+    return dict(zip(mine["date"].dt.year, mine[column], strict=True))
+
+
+def test_update_csv_renews_projections(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """This function checks that a new edition of projections replaces the whole old one."""
+    flow = FakeFlow(_COLUMNS, _years("PRT", 2015, 2070))
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "projections.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    flow.rows = _years("PRT", 2015, 2070, factor=1.01)
+    client.update_csv(path, _POLICY, tidy=True)
+    edition = client.data(_POLICY, tidy=True)
+    assert list(_values(path).values()) == pytest.approx(edition["value"].tolist())
+    assert flow.calls[1][1]["startPeriod"] == "2015-01-01"
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_completes_a_new_series(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, tidy: bool
+) -> None:
+    """This function checks that a series new to the file is fetched from the file's first date."""
+    flow = FakeFlow(_COLUMNS, [*_years("PRT", 1995, 2024), *_years("EA20", 1995, 2024)])
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=tidy)
+    flow.rows = [*_years("PRT", 1995, 2025), *_years("EA", 1990, 2025)]
+    changed = client.update_csv(path, _POLICY, tidy=tidy)
+    assert list(_values(path, "EA", tidy=tidy)) == list(range(1995, 2026))
+    assert len(changed) == 32  # the new area, and one more year of the old one
+    assert flow.calls[-1][0] == "EA.GDP"
+    assert flow.calls[-1][1]["startPeriod"] == "1995-01-01"
+    assert len(flow.calls) == 3
+    assert client.update_csv(path, _POLICY, tidy=tidy).empty
+    assert len(flow.calls) == 4  # nothing new: one download
+
+
+def test_an_explicit_start_that_cuts_a_new_series_is_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that a chosen start is kept, with a warning that names the series it cuts."""
+    flow = FakeFlow(_COLUMNS, _years("PRT", 1995, 2024))
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    flow.rows += _years("EA", 1995, 2024)
+    new = client.new_observations(path, _POLICY, start="2023", tidy=True)
+    assert len(new) == 2
+    assert "EA.GDP" in caplog.text
+    caplog.clear()
+    client.update_csv(path, _POLICY, start="2023", tidy=True)
+    assert list(_values(path, "EA")) == [2023, 2024]
+    assert len(flow.calls) == 3
+    assert "EA.GDP" in caplog.text
+    assert "start='1995-01-01'" in caplog.text
+    caplog.clear()
+    client.update_csv(path, _POLICY, start="1995", tidy=True)
+    assert list(_values(path, "EA")) == list(range(1995, 2025))
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_reads_a_converted_series_again(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    tidy: bool,
+) -> None:
+    """This function checks that a series moved to another currency is not stored half in each."""
+    old = [*_years("BGR", 2000, 2024, 1.95583, "BGN"), *_years("PRT", 2000, 2024)]
+    flow = FakeFlow(_COLUMNS, old)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=tidy)
+    flow.rows = [*_years("BGR", 2000, 2025), *_years("PRT", 2000, 2025)]
+    client.update_csv(path, _POLICY, tidy=tidy)
+    euros = client.data(_POLICY, "BGR.")["obs_value"].tolist()
+    assert list(_values(path, "BGR", tidy=tidy).values()) == pytest.approx(euros)
+    assert flow.calls[2][0] == "BGR.GDP"
+    assert "unit or base" in caplog.text
+    if not tidy:
+        assert set(pd.read_csv(path)["currency"]) == {"EUR"}
+
+
+def test_a_converted_series_that_lost_its_first_years_is_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that rows which only the old unit had are named in a warning."""
+    flow = FakeFlow(_COLUMNS, _years("BGR", 2000, 2024, 1.95583, "BGN"))
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY)
+    flow.rows = _years("BGR", 2005, 2025)
+    client.update_csv(path, _POLICY)
+    assert "5 stored rows of BGR.GDP" in caplog.text
+
+
+def test_ordinary_revisions_stay_one_download(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """This function checks that revised values alone do not make update_csv read a series again."""
+    rows = _years("PRT", 2000, 2024)
+    flow = FakeFlow(_COLUMNS, rows)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    revised = zip((2022, 2023, 2024), (1.002, 0.999, 1.01), strict=True)
+    flow.rows = [*rows[:-3], *(r for y, f in revised for r in _years("PRT", y, y, f))]
+    assert len(client.update_csv(path, _POLICY, tidy=True)) == 3
+    assert len(flow.calls) == 2
+
+
+def test_a_revision_by_one_factor_costs_one_download(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """This function checks that a revision mistaken for a conversion is stored like any other, after a second download."""
+    rows = _years("PRT", 2000, 2024)
+    flow = FakeFlow(_COLUMNS, rows)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    flow.rows = [*rows[:-3], *_years("PRT", 2022, 2024, 1.01)]
+    changed = client.update_csv(path, _POLICY, tidy=True)
+    assert changed["date"].dt.year.tolist() == [2022, 2023, 2024]
+    assert len(flow.calls) == 3
+    published = client.data(_POLICY)["obs_value"].tolist()
+    assert list(_values(path).values()) == pytest.approx(published)
+    assert client.update_csv(path, _POLICY, tidy=True).empty
+    assert len(flow.calls) == 5  # the check above, then one download
+
+
+def test_new_observations_takes_dates_with_a_time_zone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """This function checks that a frame whose dates have a time zone can be compared from a chosen start."""
+    client = flow_client(monkeypatch, FakeFlow(_COLUMNS, _years("PRT", 2015, 2024)))
+    prior = client.data(_POLICY, end="2023", tidy=True)
+    prior["date"] = prior["date"].dt.tz_localize("UTC")
+    new = client.new_observations(prior, _POLICY, start="2022", tidy=True)
+    assert new["date"].dt.year.tolist() == [2024]
+
+
+def test_update_csv_reports_withdrawn_series(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that a file whose series the query no longer finds is not called up to date."""
+    caplog.set_level("INFO", logger="pyoecd")
+    flow = FakeFlow(_COLUMNS, [*_years("PRT", 1995, 2024), *_years("EA20", 1995, 2024)])
+    client = flow_client(monkeypatch, flow)
+    one, both = tmp_path / "one.csv", tmp_path / "both.csv"
+    client.update_csv(one, _POLICY, "EA20.GDP", tidy=True)
+    client.update_csv(both, _POLICY, tidy=True)
+    flow.rows = _years("PRT", 1995, 2025)
+    caplog.clear()
+    assert client.update_csv(one, _POLICY, "EA20.GDP", tidy=True).empty
+    assert "up to date" not in caplog.text
+    warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warned) == 1
+    assert "no longer finds" in warned[0]
+    assert "EA20.GDP" in warned[0]
+    assert "Delete the rows of these series" in warned[0]
+    caplog.clear()
+    assert len(client.update_csv(both, _POLICY, tidy=True)) == 1
+    assert "EA20.GDP" in caplog.text
+    assert "PRT.GDP" not in caplog.text
+    assert len(_values(both, "EA20")) == 30
+    caplog.clear()
+    client.update_csv(one, _POLICY, "EA20.GDP", tidy=True, end="2023")
+    assert "EA20.GDP" in caplog.text
+    # The file holds nothing in the window either: nothing was withdrawn.
+    caplog.clear()
+    client.update_csv(one, _POLICY, "EA20.GDP", tidy=True, start="2025")
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+    assert "left as it is" in caplog.text
+
+
+def test_an_ended_series_gives_no_warning(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that a series which ended years ago, but is still served, is not reported."""
+    rows = [*_years("PRT", 1995, 2024), *_years("YUG", 1995, 2002)]
+    flow = FakeFlow(_COLUMNS, rows)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    assert client.update_csv(path, _POLICY, tidy=True).empty
+    client.update_csv(path, _POLICY, tidy=True, start="2020")
+    assert flow.calls[1][1]["startPeriod"] == "2000-01-01"
+    assert not caplog.records
+
+
+# --------------------------------------------------------------------------- #
+# A day as the end
+# --------------------------------------------------------------------------- #
+_PERIODS = [
+    "PRT,A,2023,1", "PRT,A,2024,2", "PRT,A,2025,3",
+    "PRT,D,2024-05-31,1", "PRT,D,2024-06-01,2", "PRT,D,2024-06-02,3", "PRT,D,2024-12-31,4",
+    "PRT,D,2025-01-01,5", "PRT,D,2025-01-02,6",
+    "PRT,M,2024-04,1", "PRT,M,2024-05,2", "PRT,M,2024-06,3", "PRT,M,2024-07,4", "PRT,M,2025-01,5",
+    "PRT,Q,2024-Q1,1", "PRT,Q,2024-Q2,2", "PRT,Q,2024-Q3,3",
+    "PRT,W,2024-W22,1", "PRT,W,2024-W23,2", "PRT,W,2025-W01,3", "PRT,W,2025-W02,4",
+]  # fmt: skip
+
+
+def _ends(frame: pd.DataFrame) -> dict[str, str]:
+    """This function returns the last period of each frequency."""
+    return dict(zip(frame["freq"], frame["time_period"], strict=True))
+
+
+@pytest.mark.parametrize(
+    "end", [dt.date(2024, 6, 1), "2024-06-01", pd.Timestamp("2024-06-01")]
+)
+def test_a_day_as_end_keeps_the_periods_dated_up_to_it(
+    monkeypatch: pytest.MonkeyPatch, end: Any
+) -> None:
+    """This function checks that end keeps every row whose date is not later, whatever the frequency."""
+    flow = FakeFlow("REF_AREA,FREQ,TIME_PERIOD,OBS_VALUE", _PERIODS)
+    client = flow_client(monkeypatch, flow)
+    frame = client.data(_POLICY, end=end)
+    assert _ends(frame) == {
+        "A": "2024",
+        "D": "2024-06-01",
+        "M": "2024-06",
+        "Q": "2024-Q2",
+        "W": "2024-W22",
+    }
+    everything = client.data(_POLICY)
+    dated = everything[(everything["date"] <= pd.Timestamp("2024-06-01")).to_numpy()]
+    assert frame["key"].tolist() == dated["key"].tolist()
+    assert client.data(_POLICY, ".M", start=end, end=end)["time_period"].tolist() == [
+        "2024-06"
+    ]
+    last = everything["date"].max()
+    assert len(client.data(_POLICY, end=last)) == len(everything)
+
+
+def test_a_day_as_end_at_the_turn_of_the_year(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This function checks that a week that runs into the next year is kept, and later rows are not."""
+    client = flow_client(
+        monkeypatch, FakeFlow("REF_AREA,FREQ,TIME_PERIOD,OBS_VALUE", _PERIODS)
+    )
+    frame = client.data(_POLICY, end="2024-12-31")
+    assert _ends(frame) == {
+        "A": "2024",
+        "D": "2024-12-31",
+        "M": "2024-07",
+        "Q": "2024-Q3",
+        "W": "2025-W01",  # starts on 30 December 2024
+    }
+    assert client.data(_POLICY, end="1990-01-01").empty
+
+
+def test_a_day_as_end_with_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This function checks that first_n and last_n count the rows up to the end day."""
+    flow = FakeFlow("REF_AREA,FREQ,TIME_PERIOD,OBS_VALUE", _PERIODS)
+    client = flow_client(monkeypatch, flow)
+    end = dt.date(2024, 6, 1)
+    last = client.data(_POLICY, end=end, last_n=1)
+    assert _ends(last) == _ends(client.data(_POLICY, end=end))
+    assert len(last) == 5
+    assert client.data(_POLICY, ".M", end=end, last_n=2)["time_period"].tolist() == [
+        "2024-05",
+        "2024-06",
+    ]
+    assert client.data(_POLICY, ".M", end=end, first_n=1)["time_period"].tolist() == [
+        "2024-04"
+    ]
+    both = client.data(_POLICY, ".M", end=end, first_n=1, last_n=1)
+    assert both["time_period"].tolist() == ["2024-04", "2024-06"]
+    # A period label as the end goes to the service as it is.
+    client.data(_POLICY, ".M", end="2024-06", last_n=1)
+    assert flow.calls[-1][1]["endPeriod"] == "2024-06"
+    assert flow.calls[-1][1]["lastNObservations"] == "1"
