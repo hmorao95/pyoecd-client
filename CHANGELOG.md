@@ -20,8 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   values are concerned. `obs_value` and `value` stay numeric, and frames that
   hold numbers only are unchanged.
   **Files to fetch again:** any stored extract of a dataflow that publishes
-  text. `update_csv` and `new_observations` refuse such a file with a
-  `ValueError`: delete it and run `update_csv` again.
+  text: delete it and run `update_csv` again. `update_csv` and
+  `new_observations` refuse such a file with a `ValueError` as soon as the
+  rows they fetch hold text.
 - Dataflows without a time dimension (time use, teachers' salaries, teaching
   time, the value of a statistical life; some 60 dataflows) can be downloaded.
   They stopped with "Unexpected answer from the OECD (not SDMX-CSV)". Their
@@ -55,9 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   package is known to be mixed: the last such changes are older than its first
   version.
 - `update_csv` no longer says "already up to date" when the query finds
-  nothing. A warning names every stored series that the query no longer finds,
-  also when it still finds others. The file and the returned frame are as
-  before.
+  nothing. A warning names the stored series that the query no longer finds,
+  also when it still finds others, on every run until their rows are deleted
+  from the file. The file and the returned frame are as before.
 - A day as `end` (a `datetime.date`, a timestamp or `"2024-06-01"`) includes
   the month, quarter, half-year or year whose `date` is not later than that
   day, with `last_n` as well. The OECD serves only periods that end by the

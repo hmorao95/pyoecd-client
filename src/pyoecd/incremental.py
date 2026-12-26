@@ -169,9 +169,10 @@ def _dates(frame: pd.DataFrame) -> pd.Series:
         frame (pd.DataFrame): Stored or fetched rows.
 
     Returns:
-        pd.Series: The dates, missing where a row has none.
+        pd.Series: The dates without a time zone, missing where a row has
+        none.
     """
-    return pd.to_datetime(frame[_DATE], format="ISO8601")
+    return pd.to_datetime(frame[_DATE], format="ISO8601").dt.tz_localize(None)
 
 
 def _series(frame: pd.DataFrame, *, tidy: bool) -> pd.Series:
@@ -502,9 +503,9 @@ def _checked_text(
         if column in fresh.columns and column not in prior.columns:
             msg = (
                 f"{source} has no {column!r} column, but some of the values the "
-                "OECD sends for this query are not numbers. An extract without "
-                "that column has lost such values (versions up to 0.2.0 left "
-                "them empty): delete it and fetch it again."
+                "OECD sends for this query are not numbers. Versions up to 0.2.0 "
+                "left such values empty, so the extract may lack some: delete it "
+                "and fetch it again."
             )
             raise ValueError(msg)
     return prior

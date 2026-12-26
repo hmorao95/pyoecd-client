@@ -1113,8 +1113,9 @@ class OECD(BaseClient):
         if gone := _withdrawn(prior, fresh, (start, after), tidy=tidy):
             _log.warning(
                 "The query no longer finds these series of %s: %s. The file keeps "
-                "their rows as they are. The OECD may have renamed or withdrawn a "
-                "code; compare the key with codes().",
+                "their rows as they are. If the OECD renamed a code, ask for the "
+                "new one (codes() lists them). Delete the rows of these series "
+                "from the file to end this warning.",
                 path, _names(gone),
             )  # fmt: skip
         new, converted = _cut_short(prior, fresh, start, tidy=tidy)

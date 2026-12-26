@@ -232,14 +232,17 @@ returns a `polars.DataFrame` in any shape.
   as they are.
 - A series that is new in the answer (a country the OECD added, a code it
   renamed) is read from the file's first stored date, in a second download
-  just after the first. So is a series that the OECD moved to another unit,
+  a minute after the first. So is a series that the OECD moved to another unit,
   currency or base year under the same key: the file then holds the whole
   series in the new one. The long shape shows such a change in its
   attributes; in the tidy shape it is recognised when at least three values
-  in the window all moved by one factor. If you chose `start` yourself, it is
-  kept and a warning in the log names the series it cuts.
+  in the window all moved by one factor. An ordinary revision that looks like
+  this costs a second download and does no harm. If you chose `start`
+  yourself, it is kept and a warning in the log names the series it cuts.
 - Stored series that the query no longer finds keep their rows, and a warning
-  names them: the OECD may have renamed or withdrawn a code.
+  names them on every run: the OECD may have renamed or withdrawn a code. Ask
+  for the new code, and delete the old rows from the file to end the warning.
+  A series that has merely ended, and that the OECD still serves, gives none.
 - Rows are upserted on the series key and date (in the tidy shape, the
   dimensions and date). A file with nothing to change is left untouched.
 - The update is wrapkit's `update_frame`, so the file is sorted by that key

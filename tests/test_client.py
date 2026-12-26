@@ -789,6 +789,36 @@ def test_ordinary_revisions_stay_one_download(
     assert len(flow.calls) == 2
 
 
+def test_a_revision_by_one_factor_costs_one_download(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """This function checks that a revision mistaken for a conversion is stored like any other, after a second download."""
+    rows = _years("PRT", 2000, 2024)
+    flow = FakeFlow(_COLUMNS, rows)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    flow.rows = [*rows[:-3], *_years("PRT", 2022, 2024, 1.01)]
+    changed = client.update_csv(path, _POLICY, tidy=True)
+    assert changed["date"].dt.year.tolist() == [2022, 2023, 2024]
+    assert len(flow.calls) == 3
+    published = client.data(_POLICY)["obs_value"].tolist()
+    assert list(_values(path).values()) == pytest.approx(published)
+    assert client.update_csv(path, _POLICY, tidy=True).empty
+    assert len(flow.calls) == 5  # the check above, then one download
+
+
+def test_new_observations_takes_dates_with_a_time_zone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """This function checks that a frame whose dates have a time zone can be compared from a chosen start."""
+    client = flow_client(monkeypatch, FakeFlow(_COLUMNS, _years("PRT", 2015, 2024)))
+    prior = client.data(_POLICY, end="2023", tidy=True)
+    prior["date"] = prior["date"].dt.tz_localize("UTC")
+    new = client.new_observations(prior, _POLICY, start="2022", tidy=True)
+    assert new["date"].dt.year.tolist() == [2024]
+
+
 def test_update_csv_reports_withdrawn_series(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -807,6 +837,7 @@ def test_update_csv_reports_withdrawn_series(
     assert len(warned) == 1
     assert "no longer finds" in warned[0]
     assert "EA20.GDP" in warned[0]
+    assert "Delete the rows of these series" in warned[0]
     caplog.clear()
     assert len(client.update_csv(both, _POLICY, tidy=True)) == 1
     assert "EA20.GDP" in caplog.text
@@ -820,6 +851,21 @@ def test_update_csv_reports_withdrawn_series(
     client.update_csv(one, _POLICY, "EA20.GDP", tidy=True, start="2025")
     assert not [r for r in caplog.records if r.levelname == "WARNING"]
     assert "left as it is" in caplog.text
+
+
+def test_an_ended_series_gives_no_warning(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This function checks that a series which ended years ago, but is still served, is not reported."""
+    rows = [*_years("PRT", 1995, 2024), *_years("YUG", 1995, 2002)]
+    flow = FakeFlow(_COLUMNS, rows)
+    client = flow_client(monkeypatch, flow)
+    path = tmp_path / "accounts.csv"
+    client.update_csv(path, _POLICY, tidy=True)
+    assert client.update_csv(path, _POLICY, tidy=True).empty
+    client.update_csv(path, _POLICY, tidy=True, start="2020")
+    assert flow.calls[1][1]["startPeriod"] == "2000-01-01"
+    assert not caplog.records
 
 
 # --------------------------------------------------------------------------- #
