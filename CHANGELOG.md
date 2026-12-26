@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- `--dims` with the same dimension twice, such as `"REF_AREA=USA;REF_AREA=DEU"`,
+  is an error. It kept the last one without a message (since 0.1.0), so the
+  output lacked what was asked for first. Give several codes as
+  `"REF_AREA=USA+DEU"`. Output made with a repeated dimension lacks the codes of
+  the first one: run the command again.
+
 ## [0.3.0] - 2026-12-26
 
 ### Fixed
